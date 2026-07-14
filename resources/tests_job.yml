@@ -1,0 +1,26 @@
+# Unit + Spark test suite — runs the tests/ pytest suite on serverless so it works on
+# serverless-only workspaces. The runner pip-installs the package (for its deps) + pytest,
+# then drives pytest against the deployed tests/ dir.
+#
+# Deploy:  databricks bundle deploy -t warehouse_only
+# Run:     databricks bundle run -t warehouse_only run_tests
+
+resources:
+  jobs:
+    run_tests:
+      name: ${var.app_name}-tests
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      tasks:
+        - task_key: pytest
+          notebook_task:
+            notebook_path: ../tests/run_pytest.py
+            base_parameters:
+              repo_root: ${workspace.file_path}
+          environment_key: test_env
+      environments:
+        - environment_key: test_env
+          spec:
+            environment_version: "4"
+      timeout_seconds: 3600
