@@ -12,7 +12,7 @@ authors = [
   { name = "Volo Vragov" },
 ]
 dependencies = [
-  "dash>=3.0,<4.0",
+  "dash>=3.0,<5.0",
   "dash-bootstrap-components>=2.0,<3.0",
   "databricks-sdk>=0.81,<1.0",
   "databricks-sql-connector[pyarrow]>=3.0,<5.0",
