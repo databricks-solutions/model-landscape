@@ -143,3 +143,13 @@ def test_project_runtime_dependencies_do_not_cap_managed_runtime_libraries() -> 
     assert "plotly>=5.24" in dependencies
     assert "scikit-learn>=1.5" in dependencies
     assert "mlflow-skinny>=2.20,<3.0" not in dependencies
+
+
+def test_refresh_schedule_defaults_to_paused_and_prod_enables_it() -> None:
+    bundle = yaml.safe_load((REPO_ROOT / "databricks.yml").read_text())
+    job = yaml.safe_load((REPO_ROOT / "resources/jobs.yml").read_text())["resources"]["jobs"][
+        "refresh_control_plane"
+    ]
+    assert job["schedule"]["pause_status"] == "${var.refresh_schedule_pause_status}"
+    assert bundle["variables"]["refresh_schedule_pause_status"]["default"] == "PAUSED"
+    assert bundle["targets"]["prod"]["variables"]["refresh_schedule_pause_status"] == "UNPAUSED"

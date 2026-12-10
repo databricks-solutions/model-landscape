@@ -60,7 +60,7 @@ databricks bundle run refresh_control_plane -t warehouse_only --profile <profile
 ```
 
 For an active hourly refresh schedule, deploy and run the `prod` target instead;
-review its shared deployment path and app name in [Deploy to a workspace](deploy.md).
+review its stable app name and deployment identity in [Deploy to a workspace](deploy.md).
 Use the same target, profile, and variable values throughout deployment.
 
 ### Run the tutorial

@@ -87,4 +87,4 @@ resources:
       schedule:
         quartz_cron_expression: "0 0 * * * ?"
         timezone_id: "UTC"
-        pause_status: UNPAUSED
+        pause_status: ${var.refresh_schedule_pause_status}

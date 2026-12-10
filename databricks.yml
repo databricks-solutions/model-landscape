@@ -44,6 +44,9 @@ variables:
     default: 4
   refresh_timeout_seconds:
     default: 14400
+  refresh_schedule_pause_status:
+    description: Pause refresh scheduling in development; prod enables it by default
+    default: PAUSED
   genie_space_id:
     default: ""
 
@@ -61,5 +64,7 @@ targets:
     mode: production
     variables:
       app_name: model-landscape
+      refresh_schedule_pause_status: UNPAUSED
     workspace:
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+      # Keep deployment state private to the deploying user or service principal.
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

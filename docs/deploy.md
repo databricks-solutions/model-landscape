@@ -267,7 +267,9 @@ databricks bundle run refresh_control_plane -t warehouse_only --profile <profile
 ```
 
 For an active hourly schedule, use `prod` consistently for validate, deploy, and
-run. Its workspace path is shared, so review the name and permissions first:
+run. Its app name is stable across deployments, so review the name and permissions
+first. Bundle state stays in the deploying user or service principal's workspace
+folder; use the same deployment identity for subsequent production updates:
 
 ```bash
 # Use a stable workspace-unique production name.
