@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pre-commit hook for Model Landscape.
-# Mirrors the lint job that CI runs, so the same failures show up here.
+# Runs local ruff checks on staged Python files.
 #
 # Install once:  uv run model-landscape-init-hooks
 # (writes `git config core.hooksPath .githooks` for this clone)

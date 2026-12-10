@@ -9,54 +9,45 @@ This repository is maintained by Databricks and intended for contributions from 
 - **Type hints**: Include type annotations for public functions
 - **Naming**: Use lowercase with hyphens for distribution directories (for example `mlflow-lens`)
 
-## Linting
+## Local checks and hooks
 
-This project uses [ruff](https://docs.astral.sh/ruff/) for linting and formatting. Run these before submitting a PR:
-
-```bash
-# Check for linting errors
-uvx ruff@0.11.0 check \
-  --select=E,F,B,PIE \
-  --ignore=E401,E402,F401,F403,B017,B904,ANN,TCH \
-  --line-length=120 \
-  --target-version=py311 \
-  model_landscape/ mlflow-lens/src/ tests/ mlflow-lens/tests/
-
-# Auto-fix linting errors where possible
-uvx ruff@0.11.0 check --fix \
-  --select=E,F,B,PIE \
-  --ignore=E401,E402,F401,F403,B017,B904,ANN,TCH \
-  --line-length=120 \
-  --target-version=py311 \
-  model_landscape/ mlflow-lens/src/ tests/ mlflow-lens/tests/
-
-# Check formatting
-uvx ruff@0.11.0 format --check \
-  --line-length=120 \
-  --target-version=py311 \
-  model_landscape/ mlflow-lens/src/ tests/ mlflow-lens/tests/
-
-# Auto-format code
-uvx ruff@0.11.0 format \
-  --line-length=120 \
-  --target-version=py311 \
-  model_landscape/ mlflow-lens/src/ tests/ mlflow-lens/tests/
-```
-
-## Testing
-
-Run unit and integration tests before submitting changes:
+Run the full check before every PR and paste the summary into the PR:
 
 ```bash
-cd model-landscape
-uv run --extra dev pytest -q tests
-uv run --package mlflow-lens --extra dev pytest -q mlflow-lens/tests
-uv run --extra docs mkdocs build --strict
-uv build --wheel --out-dir dist
-uv build --wheel --out-dir dist mlflow-lens
+scripts/check.sh
+# When a uv index mirror differs from the lockfile registry:
+scripts/check.sh --frozen
 ```
 
-Ensure your changes work with a live Databricks workspace.
+The script syncs all workspace packages with dev and docs extras, checks ruff
+lint and formatting, runs root and SDK pytest separately, generates the gallery,
+and builds MkDocs with strict validation. Default `--locked` sync verifies the
+lock; `--frozen` uses it without registry revalidation. Neither mode updates the
+lockfile. Failed steps stop the script and print a failure summary.
+
+Install hooks once per clone with `uv run model-landscape-init-hooks`.
+Pre-commit runs ruff on staged Python files. Opt into full pre-push checks:
+
+```bash
+MODEL_LANDSCAPE_CHECK_ON_PUSH=1 git push
+# Mirror-configured machines:
+MODEL_LANDSCAPE_CHECK_ON_PUSH=1 MODEL_LANDSCAPE_CHECK_FROZEN=1 git push
+```
+
+## Spark tests on Databricks
+
+The 16 tests in `tests/test_spark_refresh.py` skip when local Spark cannot
+start. The existing serverless test job in `resources/tests_job.yml` invokes
+`tests/run_pytest.py` for both root and SDK suites. Run an already deployed job
+with an explicitly chosen profile:
+
+```bash
+databricks bundle run run_tests --profile <profile>
+# Add -t warehouse_only when using that bundle target.
+```
+
+Include the job result in PRs that change Spark behavior. Local skips do not
+verify serverless execution.
 
 ## Pull Request Process
 
@@ -69,12 +60,13 @@ Ensure your changes work with a live Databricks workspace.
    - Testing performed
 5. Address review feedback
 
-## CI Readiness
+## CI availability
 
-GitHub Actions must be enabled in repository settings before PR checks can
-appear. If `gh pr checks <number>` reports no checks for an open PR, confirm
-an admin has enabled Actions for the repository; workflow files cannot make
-checks run while repository-level Actions are disabled.
+GitHub Actions is disabled pending legal approval. PRs must include
+`scripts/check.sh` output; GitHub checks do not currently run on PRs. Existing
+workflows remain unchanged for when Actions receives approval. Spark tests run
+via the Databricks test job described above. Do not enable Actions or change
+repository settings as part of a contribution.
 
 ## Security
 

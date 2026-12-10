@@ -1,11 +1,12 @@
 # Databricks notebook source
 # ruff: noqa: E402, F821  # Databricks notebook: cell-split imports + injected `dbutils`
 # MAGIC %md
-# MAGIC # Run the model-landscape pytest suite on Databricks (serverless)
+# MAGIC # Run the root and SDK pytest suites on Databricks (serverless)
 # MAGIC
 # MAGIC Thin runner invoked by the `model-landscape-tests` job (`resources/tests_job.yml`). The test modules
 # MAGIC live as `.py` files under `tests/`; this notebook copies the repo to local disk, installs the package
-# MAGIC (+ mlflow-lens sub-package) + pytest, then drives `pytest`. `repo_root` is `${workspace.file_path}`.
+# MAGIC (+ mlflow-lens sub-package with dev extras) + pytest, then runs both suites.
+# MAGIC `repo_root` is `${workspace.file_path}`.
 # MAGIC
 # MAGIC **Why copy to local disk?** The Databricks workspace filesystem intercepts files carrying the
 # MAGIC `# Databricks notebook source` header and refuses to import them as plain modules
@@ -42,7 +43,7 @@ shutil.copytree(
 )
 print("Copied repo to:", local_root)
 
-# Install the package + the mlflow-lens workspace sub-package (test_data_generator imports it)
+# Install the package + the mlflow-lens workspace sub-package and SDK test deps
 # from the local-disk copy, plus test deps.
 subprocess.check_call(
     [
@@ -52,7 +53,7 @@ subprocess.check_call(
         "install",
         "-q",
         local_root,
-        f"{local_root}/mlflow-lens",
+        f"{local_root}/mlflow-lens[dev]",
         "pytest>=8.3,<10.0",
     ]
 )
@@ -70,7 +71,30 @@ print("Running pytest from:", os.getcwd())
 
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-    retcode = pytest.main(["tests", "-v", "--tb=short", "-p", "no:cacheprovider"])
+    # Keep root tests in the notebook process for its active serverless Spark session.
+    root_code = pytest.main(["tests", "-v", "--tb=short", "-p", "no:cacheprovider"])
+    # Isolate SDK imports/conftest and use its own pytest configuration.
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-c",
+            "mlflow-lens/pyproject.toml",
+            "mlflow-lens/tests",
+            "-v",
+            "--tb=short",
+            "-p",
+            "no:cacheprovider",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    print("=== mlflow-lens/tests ===")
+    print(completed.stdout)
+    print(completed.stderr)
+    retcode = int(root_code) or completed.returncode
 output = buf.getvalue()
 print(output)
 
@@ -85,13 +109,14 @@ for marker in ("= FAILURES =", "= ERRORS ="):
         end = output.index("warnings summary") if "warnings summary" in output else len(output)
         detail = output[start:end][:3500]
         break
-# Always include the short test summary line
-summary_line = ""
+# Include summary lines from both suites
+summary_lines = []
 for line in output.splitlines():
     if " passed" in line or " failed" in line or " error" in line:
-        summary_line = line
+        summary_lines.append(line)
 
-result = f"{status} (exit {int(retcode)})\n{summary_line}\n\n{detail}"
+summary = "\n".join(summary_lines)
+result = f"{status} (exit {int(retcode)})\n{summary}\n\n{detail}"
 if int(retcode) != 0:
     raise Exception(result)  # fail the task so CI reflects test failures
 dbutils.notebook.exit(result)
