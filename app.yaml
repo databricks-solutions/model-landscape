@@ -4,6 +4,8 @@ command:
   - model_landscape.app
 
 env:
+  - name: MLFLOW_TRACKING_URI
+    value: databricks
   - name: APP_TITLE
     value: Model Landscape
   - name: PYTHONPATH

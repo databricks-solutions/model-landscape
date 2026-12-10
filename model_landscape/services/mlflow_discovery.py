@@ -2,12 +2,27 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+from pathlib import Path
 from typing import Any
 
 from model_landscape.domain.models import MLflowDiscovery, MLflowLensArtifacts, MLflowLineage
 from model_landscape.services.mlflow_artifacts import summarize_lens_run
 
 logger = logging.getLogger(__name__)
+
+
+def _configure_mlflow(mlflow: Any) -> None:
+    """Use Databricks tracking when MLflow resolves an implicit local default."""
+    if "MLFLOW_TRACKING_URI" not in os.environ:
+        local_defaults = {
+            "sqlite:///mlflow.db",
+            f"sqlite:///{Path('mlflow.db').resolve().as_posix()}",
+            Path("mlruns").resolve().as_uri(),
+        }
+        if mlflow.get_tracking_uri() in local_defaults:
+            mlflow.set_tracking_uri("databricks")
+    mlflow.set_registry_uri("databricks-uc")
 
 
 def _normalize(value: object) -> str:
@@ -108,14 +123,14 @@ class MLflowDiscoveryService:
         try:
             import mlflow
 
-            mlflow.set_registry_uri("databricks-uc")
+            _configure_mlflow(mlflow)
             self._mlflow = mlflow
             self._client = mlflow.MlflowClient()
             self._available = True
         except Exception as error:
             self._available = False
             self._init_error = str(error)
-            logger.info("MLflow discovery unavailable: %s", error)
+            logger.warning("MLflow discovery unavailable: %s: %s", type(error).__name__, error)
 
     def _merge_discoveries(
         self, primary: MLflowDiscovery, secondary: MLflowDiscovery
