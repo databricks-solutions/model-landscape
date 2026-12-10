@@ -42,10 +42,9 @@ there:
 Run it locally:
 
 ```bash
-uv pip install mkdocs-material 'mkdocstrings[python]>=0.26' \
-               mkdocs-include-markdown-plugin
-uv run python docs/_build_gallery.py
-uv run mkdocs serve
+uv sync --extra docs
+uv run --extra docs python docs/_build_gallery.py
+uv run --extra docs mkdocs serve
 ```
 
 ## Quick deploy
@@ -69,15 +68,18 @@ databricks apps deploy model-landscape \
 databricks bundle run tutorial_mlops
 ```
 
-Full first-time-setup guide: [Get started](https://databricks-solutions.github.io/model-landscape/getting_started/).
+Full first-time-setup guide: [Get started](https://databricks-solutions.github.io/model-landscape/getting_started.html).
 
 ## Local development
 
 ```bash
 uv sync --extra dev                       # install workspace + dev deps
 uv run model-landscape-init-hooks         # one-time: wire .githooks/pre-commit
-uv run pytest -q                          # run tests
-uv build --wheel --out-dir dist           # build SDK + app wheel
+uv run --extra dev pytest -q tests        # run app tests
+uv run --package mlflow-lens --extra dev pytest -q mlflow-lens/tests  # run SDK tests
+uv run --extra docs mkdocs build --strict # build docs
+uv build --wheel --out-dir dist           # build app wheel
+uv build --wheel --out-dir dist mlflow-lens  # build SDK wheel
 uv run python -m model_landscape.app      # run app locally
 ```
 
