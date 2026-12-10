@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.classifier import class_prediction_error
+
 fig = class_prediction_error(model, X_test, y_test, log=True)
 ```
 

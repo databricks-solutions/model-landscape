@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.model_selection import learning_curve
+
 fig = learning_curve(model, X, y, cv=5, log=True)
 ```
 

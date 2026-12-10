@@ -2,9 +2,13 @@
 
 ```python
 from mlflow_lens.model_selection import validation_curve
+
 fig = validation_curve(
-    model, X, y,
-    param_name="max_depth", param_range=[2, 4, 8, 12, 16],
+    model,
+    X,
+    y,
+    param_name="max_depth",
+    param_range=[2, 4, 8, 12, 16],
     log=True,
 )
 ```

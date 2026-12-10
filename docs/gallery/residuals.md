@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.regressor import residuals
+
 fig = residuals(model, X_test, y_test, X_train=X_train, y_train=y_train, log=True)
 ```
 

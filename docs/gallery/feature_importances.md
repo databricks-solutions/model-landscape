@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.model_selection import feature_importances
+
 fig = feature_importances(model, feature_names, top_n=15, log=True)
 ```
 

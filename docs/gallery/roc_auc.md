@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.classifier import roc_auc
+
 fig = roc_auc(model, X_test, y_test, log=True)
 ```
 

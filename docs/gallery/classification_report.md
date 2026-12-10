@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.classifier import classification_report
+
 fig = classification_report(model, X_test, y_test, log=True)
 ```
 

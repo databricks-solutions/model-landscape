@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.model_selection import cv_scores
+
 fig = cv_scores(model, X, y, cv=5, log=True)
 ```
 
