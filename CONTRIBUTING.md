@@ -21,12 +21,17 @@ scripts/check.sh --frozen
 
 The script syncs all workspace packages with dev and docs extras, checks ruff
 lint and formatting, runs root and SDK pytest separately, generates the gallery,
-and builds MkDocs with strict validation. Default `--locked` sync verifies the
+and builds MkDocs with strict validation in a temporary copy, leaving gallery
+sources and the working tree unchanged. Default `--locked` sync verifies the
 lock; `--frozen` uses it without registry revalidation. Neither mode updates the
 lockfile. Failed steps stop the script and print a failure summary.
 
 Install hooks once per clone with `uv run model-landscape-init-hooks`.
-Pre-commit runs ruff on staged Python files. Opt into full pre-push checks:
+The installer sets `core.hooksPath` to `.githooks`, which may bypass a
+machine-wide hooks manager (including secret scanning). Check the existing
+hook configuration and integrate required organization hooks before installing.
+Pre-commit runs ruff on staged Python files. The pre-push check runs against
+the current working tree, not the pushed commits. Opt into full pre-push checks:
 
 ```bash
 MODEL_LANDSCAPE_CHECK_ON_PUSH=1 git push
@@ -47,7 +52,9 @@ databricks bundle run run_tests --profile <profile>
 ```
 
 Include the job result in PRs that change Spark behavior. Local skips do not
-verify serverless execution.
+verify serverless execution. The job sets `MODEL_LANDSCAPE_REQUIRE_SPARK=1`
+through a notebook parameter that the runner exports; unavailable Spark fails
+that job instead of skipping coverage.
 
 ## Pull Request Process
 

@@ -12,10 +12,14 @@ from model_landscape import _dev
 
 @pytest.fixture()
 def hook_repo(tmp_path, monkeypatch):
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    source = Path(__file__).resolve().parents[1]
+    if not shutil.which("git") or not (source / ".githooks").is_dir():
+        pytest.skip("Hook tests require git and the repository .githooks directory")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     hooks = tmp_path / ".githooks"
     hooks.mkdir()
-    source = Path(__file__).resolve().parents[1]
     shutil.copy(source / ".githooks/pre-push", hooks / "pre-push")
     monkeypatch.setattr(_dev, "__file__", str(tmp_path / "model_landscape/_dev.py"))
     return tmp_path

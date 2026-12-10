@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from uuid import uuid4
 
 import pytest
@@ -10,11 +11,22 @@ from pyspark.sql import functions as F
 from model_landscape.domain.models import InferenceContract, MonitorConfig, RefreshResult
 from model_landscape.services.table_names import TableNames
 
-SparkSession = pytest.importorskip("pyspark.sql").SparkSession
-SparkRefreshRepository = pytest.importorskip(
-    "model_landscape.services.spark_refresh"
-).SparkRefreshRepository
-iter_local_rows = pytest.importorskip("model_landscape.services.spark_refresh")._iter_local_rows
+if os.environ.get("MODEL_LANDSCAPE_REQUIRE_SPARK") == "1":
+    # Required coverage must fail collection rather than skip missing dependencies.
+    from pyspark.sql import SparkSession
+
+    from model_landscape.services.spark_refresh import (
+        SparkRefreshRepository,
+    )
+    from model_landscape.services.spark_refresh import (
+        _iter_local_rows as iter_local_rows,
+    )
+else:
+    SparkSession = pytest.importorskip("pyspark.sql").SparkSession
+    SparkRefreshRepository = pytest.importorskip(
+        "model_landscape.services.spark_refresh"
+    ).SparkRefreshRepository
+    iter_local_rows = pytest.importorskip("model_landscape.services.spark_refresh")._iter_local_rows
 
 
 class DummyWarehouse:
@@ -85,13 +97,18 @@ class RecordingSparkAppendRepository(RecordingSparkPersistenceRepository):
 
 
 def _spark() -> SparkSession:
+    required = os.environ.get("MODEL_LANDSCAPE_REQUIRE_SPARK") == "1"
     try:
-        return (
-            SparkSession.builder.master("local[1]")
-            .appName("model-landscape-spark-tests")
-            .getOrCreate()
-        )
+        active = SparkSession.getActiveSession()
+        if active is not None:
+            return active
+        builder = SparkSession.builder.appName("model-landscape-spark-tests")
+        if not required:
+            builder = builder.master("local[1]")
+        return builder.getOrCreate()
     except Exception as error:  # pragma: no cover - environment-dependent
+        if required:
+            pytest.fail(f"Required Spark session is unavailable: {error}")
         pytest.skip(f"Local Spark is unavailable in this environment: {error}")
 
 

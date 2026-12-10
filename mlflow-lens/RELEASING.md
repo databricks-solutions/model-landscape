@@ -1,8 +1,8 @@
 # Releasing mlflow-lens
 
-`mlflow-lens` ships through GitHub Releases. Builds happen in CI on tag
-push (`.github/workflows/mlflow-lens-release.yml`) — there is no manual
-upload step.
+`mlflow-lens` ships through GitHub Releases. GitHub Actions is disabled pending
+legal approval. Build and publish manually until approval; the existing release
+workflow remains unchanged for future use.
 
 ## Cut a release
 
@@ -29,12 +29,23 @@ upload step.
    git push origin mlflow-lens-v0.2.0
    ```
 
-5. CI builds the wheel and sdist, runs `twine check`, smoke-installs into a
-   clean venv, and publishes a GitHub Release with:
-   - `mlflow_lens-<version>-py3-none-any.whl`
-   - `mlflow_lens-<version>.tar.gz`
-   - `SHA256SUMS`
-   - Auto-generated release notes from merged PRs.
+5. **Build, validate, and publish manually** from the tagged checkout:
+
+   ```bash
+   scripts/check.sh  # use --frozen for a configured registry mirror
+   uv build --package mlflow-lens --out-dir dist/release
+   uvx twine check dist/release/*
+   uv venv /tmp/mlflow-lens-release-smoke
+   uv pip install --python /tmp/mlflow-lens-release-smoke/bin/python dist/release/*.whl
+   /tmp/mlflow-lens-release-smoke/bin/python -c 'import mlflow_lens'
+   (cd dist/release && shasum -a 256 *.whl *.tar.gz > SHA256SUMS)
+   gh release create mlflow-lens-v0.2.0 dist/release/*.whl dist/release/*.tar.gz \
+     dist/release/SHA256SUMS --generate-notes --title mlflow-lens-v0.2.0
+   ```
+
+   Use an empty `dist/release` directory and a fresh smoke-test environment.
+   Confirm `_version.py` matches the tag before publishing. Attach the wheel,
+   sdist, and `SHA256SUMS`; generated release notes describe merged PRs.
 
 6. **Verify the release**: open
    [/releases](https://github.com/databricks-solutions/model-landscape/releases?q=mlflow-lens),
@@ -43,13 +54,15 @@ upload step.
 
 ## Pre-flight checks
 
-The workflow also runs on any PR that touches `mlflow-lens/` or the
-workflow file. That build does everything except the GitHub Release step,
-so packaging regressions are caught before merge.
+PR and tag pushes do not currently trigger builds. Include `scripts/check.sh`
+output in PRs and run the manual packaging and smoke-install checks above before
+publishing. After Actions approval, the release workflow can provide its
+configured PR and tag checks.
 
 ## If something goes wrong
 
-- **Tag/version mismatch**: the workflow fails the build step if the tag
+- **Tag/version mismatch**: check the tag manually until Actions approval. The
+  future workflow will fail the build step if the tag
   (`mlflow-lens-vX.Y.Z`) doesn't match `_version.py`. Delete the bad tag
   (`git push --delete origin mlflow-lens-vX.Y.Z`), fix `_version.py`, and
   re-tag.

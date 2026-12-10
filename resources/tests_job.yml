@@ -18,6 +18,8 @@ resources:
             notebook_path: ../tests/run_pytest.py
             base_parameters:
               repo_root: ${workspace.file_path}
+              # Runner exports this notebook parameter into the test environment.
+              MODEL_LANDSCAPE_REQUIRE_SPARK: "1"
           environment_key: test_env
       environments:
         - environment_key: test_env

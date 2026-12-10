@@ -22,6 +22,7 @@ import sys
 import tempfile
 
 repo_root = dbutils.widgets.get("repo_root")
+os.environ["MODEL_LANDSCAPE_REQUIRE_SPARK"] = dbutils.widgets.get("MODEL_LANDSCAPE_REQUIRE_SPARK")
 
 # Copy the repo to ephemeral local disk (skip heavy / irrelevant dirs).
 local_root = tempfile.mkdtemp(prefix="ml_tests_")
@@ -106,7 +107,9 @@ detail = output[-2500:]
 for marker in ("= FAILURES =", "= ERRORS ="):
     if int(retcode) != 0 and marker in output:
         start = output.index(marker)
-        end = output.index("warnings summary") if "warnings summary" in output else len(output)
+        end = output.find("warnings summary", start)
+        if end == -1:
+            end = len(output)
         detail = output[start:end][:3500]
         break
 # Include summary lines from both suites
