@@ -11,10 +11,9 @@ workspace, end-to-end.
 
 - A Databricks workspace with Unity Catalog and Serverless compute enabled.
 - A running SQL warehouse (you'll pass its ID below).
-- An approved Spark node type for the refresh job cluster.
 - UC privileges to `CREATE CATALOG` and `CREATE SCHEMA`, or pre-created
   control-plane namespace with `MODIFY` grants.
-- Databricks CLI authenticated against the workspace.
+- Databricks CLI 1.28.0 or newer, authenticated against the workspace.
 
 ### Deploy the bundle
 
@@ -25,33 +24,48 @@ workspace, end-to-end.
 git clone https://github.com/databricks-solutions/model-landscape.git
 cd model-landscape
 
-databricks bundle deploy -t warehouse_only \
-  --var "sql_warehouse_id=<your-warehouse-id>" \
-  --var "refresh_node_type_id=<your-node-type>" \
-  --var "control_plane_catalog=<catalog>" \
-  --var "control_plane_schema=model_landscape_control_plane"
+# Keep these variables in the same shell for every bundle command below.
+export BUNDLE_VAR_sql_warehouse_id="<your-warehouse-id>"
+export BUNDLE_VAR_control_plane_catalog="<catalog>"
+export BUNDLE_VAR_control_plane_schema="model_landscape_control_plane"
+# Choose a workspace-unique name of at most 30 lowercase letters, digits, or hyphens.
+export BUNDLE_VAR_app_name="model-landscape-<your-suffix>"
+
+databricks bundle deploy -t warehouse_only --profile <profile> &&
+databricks bundle run control_plane -t warehouse_only --profile <profile>
 ```
 
 The bundle creates:
 
-- The **Databricks App** (`model-landscape`) with the warehouse app source.
-- The **refresh workflow** (`model-landscape-refresh`) that recomputes drift
-  / performance / incidents on a schedule.
-- The **tutorial job** (`model-landscape-tutorial`) — two notebooks that
+- The **Databricks App** (`<app-name>`) with the warehouse app source.
+- The **refresh workflow** (`<app-name>-refresh`) that recomputes drift
+  / performance / incidents. The development target pauses its schedule.
+- The **tutorial job** (`<app-name>-tutorial`) — two notebooks that
   populate demo data.
 
-### Start the app
+### App configuration and refresh schedule
+
+`bundle run control_plane` deploys the source and starts the app. The bundle
+writes the runtime configuration, injecting the catalog and schema from your
+variables and the warehouse and refresh-job IDs from resource bindings. No
+manual workspace source path or edits to `app.yaml` are necessary.
+
+The default `warehouse_only` target uses serverless environment version 4 for
+refresh; it requires no classic cluster or node type. The `warehouse_only` and
+`dev` targets pause job schedules. Run the scheduler explicitly while testing:
 
 ```bash
-databricks apps start model-landscape
-databricks apps deploy model-landscape \
-  --source-code-path /Workspace/Users/<your-email>/.bundle/model-landscape/warehouse_only/files
+databricks bundle run refresh_control_plane -t warehouse_only --profile <profile>
 ```
+
+For an active hourly refresh schedule, deploy and run the `prod` target instead;
+review its stable app name and deployment identity in [Deploy to a workspace](deploy.md).
+Use the same target, profile, and variable values throughout deployment.
 
 ### Run the tutorial
 
 ```bash
-databricks bundle run tutorial_mlops
+databricks bundle run tutorial_mlops -t warehouse_only --profile <profile>
 ```
 
 This runs two notebooks back-to-back:
@@ -66,7 +80,8 @@ This runs two notebooks back-to-back:
    monitors, runs the bootstrap refresh, then retrains on recent data and
    ships v2.
 
-Open the app at `https://<workspace>/apps/model-landscape`. You should see
+Open the app URL that `bundle run control_plane` reports, or find `<app-name>`
+in the workspace Apps list. You should see
 two monitors, several open incidents from the designed drift, and the F1
 recovery after v2 ships.
 

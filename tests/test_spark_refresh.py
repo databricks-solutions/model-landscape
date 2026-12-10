@@ -171,8 +171,20 @@ class PersistedSparkRefreshRepository(SparkRefreshRepository):
         return self._daily_performance_profile_df_from_rows(self._persisted_performance_rows)
 
 
-def test_build_daily_profiles_uses_spark_for_quality_feature_and_performance_rows() -> None:
+@pytest.mark.parametrize("disable_cache", [False, True])
+def test_build_daily_profiles_uses_spark_for_quality_feature_and_performance_rows(
+    monkeypatch, disable_cache
+) -> None:
     spark = _spark()
+    if disable_cache:
+        monkeypatch.setattr("model_landscape.services.spark_refresh.is_remote", lambda: True)
+
+        def reject_cache(*args, **kwargs):
+            raise AssertionError("Remote profile generation must not persist or unpersist frames")
+
+        frame_type = type(spark.range(0))
+        monkeypatch.setattr(frame_type, "persist", reject_cache)
+        monkeypatch.setattr(frame_type, "unpersist", reject_cache)
     source_table = _source_table_name()
     spark.createDataFrame(
         [

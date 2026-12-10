@@ -84,8 +84,6 @@ def build_manual_app_yaml(settings: ManualAppSettings) -> str:
         "env:",
         "  - name: APP_TITLE",
         f"    value: {_yaml_string('Model Landscape')}",
-        "  - name: PYTHONPATH",
-        f"    value: {_yaml_string('src')}",
         "  - name: CONTROL_PLANE_CATALOG",
         f"    value: {_yaml_string(settings.control_plane_catalog)}",
         "  - name: CONTROL_PLANE_SCHEMA",

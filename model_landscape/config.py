@@ -7,6 +7,11 @@ from dataclasses import dataclass
 logger = logging.getLogger(__name__)
 
 
+def _env_string(name: str, default: str = "") -> str:
+    raw = os.getenv(name, "")
+    return raw if raw.strip() else default
+
+
 def _optional_bool(name: str) -> bool | None:
     raw = os.getenv(name, "").strip().lower()
     if not raw:
@@ -31,25 +36,27 @@ def _env_int(name: str, default: int, *, min_value: int | None = None) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    app_title: str = os.getenv("APP_TITLE", "Model Landscape")
-    control_plane_catalog: str = os.getenv("CONTROL_PLANE_CATALOG", "model_observability")
-    control_plane_schema: str = os.getenv("CONTROL_PLANE_SCHEMA", "control_plane")
-    sql_warehouse_id: str = os.getenv("SQL_WAREHOUSE_ID", "")
-    refresh_job_id: str = os.getenv("REFRESH_JOB_ID", "")
-    refresh_job_name: str = os.getenv("REFRESH_JOB_NAME", "model-landscape-refresh")
-    bootstrap_refresh_job_id: str = os.getenv("BOOTSTRAP_REFRESH_JOB_ID", "")
-    bootstrap_refresh_job_name: str = os.getenv("BOOTSTRAP_REFRESH_JOB_NAME", "")
-    genie_space_id: str = os.getenv("GENIE_SPACE_ID", "")
-    lakebase_instance_name: str = os.getenv("LAKEBASE_INSTANCE_NAME", "")
-    lakebase_database_name: str = os.getenv("LAKEBASE_DATABASE_NAME", os.getenv("PGDATABASE", ""))
-    lakebase_host: str = os.getenv("LAKEBASE_HOST", os.getenv("PGHOST", ""))
+    app_title: str = _env_string("APP_TITLE", "Model Landscape")
+    control_plane_catalog: str = _env_string("CONTROL_PLANE_CATALOG", "model_observability")
+    control_plane_schema: str = _env_string("CONTROL_PLANE_SCHEMA", "control_plane")
+    sql_warehouse_id: str = _env_string("SQL_WAREHOUSE_ID", "")
+    refresh_job_id: str = _env_string("REFRESH_JOB_ID", "")
+    refresh_job_name: str = _env_string("REFRESH_JOB_NAME", "model-landscape-refresh")
+    bootstrap_refresh_job_id: str = _env_string("BOOTSTRAP_REFRESH_JOB_ID", "")
+    bootstrap_refresh_job_name: str = _env_string("BOOTSTRAP_REFRESH_JOB_NAME", "")
+    genie_space_id: str = _env_string("GENIE_SPACE_ID", "")
+    lakebase_instance_name: str = _env_string("LAKEBASE_INSTANCE_NAME", "")
+    lakebase_database_name: str = _env_string(
+        "LAKEBASE_DATABASE_NAME", _env_string("PGDATABASE", "")
+    )
+    lakebase_host: str = _env_string("LAKEBASE_HOST", _env_string("PGHOST", ""))
     lakebase_port: int = _env_int(
         "LAKEBASE_PORT", _env_int("PGPORT", 5432, min_value=1), min_value=1
     )
-    lakebase_pguser: str = os.getenv("LAKEBASE_PGUSER", os.getenv("PGUSER", ""))
-    lakebase_password: str = os.getenv("LAKEBASE_PASSWORD", os.getenv("PGPASSWORD", ""))
-    lakebase_sslmode: str = os.getenv("LAKEBASE_SSLMODE", os.getenv("PGSSLMODE", "require"))
-    lakebase_schema: str = os.getenv("LAKEBASE_SCHEMA", "model_landscape_ui")
+    lakebase_pguser: str = _env_string("LAKEBASE_PGUSER", _env_string("PGUSER", ""))
+    lakebase_password: str = _env_string("LAKEBASE_PASSWORD", _env_string("PGPASSWORD", ""))
+    lakebase_sslmode: str = _env_string("LAKEBASE_SSLMODE", _env_string("PGSSLMODE", "require"))
+    lakebase_schema: str = _env_string("LAKEBASE_SCHEMA", "model_landscape_ui")
     refresh_failure_backoff_minutes: int = _env_int(
         "REFRESH_FAILURE_BACKOFF_MINUTES", 30, min_value=0
     )
@@ -70,11 +77,11 @@ class Settings:
         _optional_bool("USE_LAKEBASE_READ_MODEL")
         if _optional_bool("USE_LAKEBASE_READ_MODEL") is not None
         else bool(
-            os.getenv("LAKEBASE_INSTANCE_NAME", "").strip()
-            or os.getenv("LAKEBASE_DATABASE_NAME", "").strip()
-            or os.getenv("LAKEBASE_HOST", "").strip()
-            or os.getenv("PGDATABASE", "").strip()
-            or os.getenv("PGHOST", "").strip()
+            _env_string("LAKEBASE_INSTANCE_NAME", "").strip()
+            or _env_string("LAKEBASE_DATABASE_NAME", "").strip()
+            or _env_string("LAKEBASE_HOST", "").strip()
+            or _env_string("PGDATABASE", "").strip()
+            or _env_string("PGHOST", "").strip()
         )
     )
     app_port: int = _env_int("DATABRICKS_APP_PORT", 8080, min_value=1)

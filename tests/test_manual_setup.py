@@ -26,6 +26,7 @@ def test_build_manual_app_yaml_uses_literal_warehouse_id() -> None:
 
     assert 'value: "wh-123"' in text
     assert "valueFrom: sql_warehouse" not in text
+    assert "PYTHONPATH" not in text
     assert 'value: "ml-drift-monitor-refresh"' in text
     assert 'value: "ml-drift-monitor-bootstrap-refresh"' in text
 
