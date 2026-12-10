@@ -40,14 +40,26 @@ sources and the working tree unchanged. `--dry-run` stops before any Git remote
 access or push. Publishing preserves existing `gh-pages` history and uses a
 normal push (no force); a concurrent publisher can cause a rejected push, in
 which case run the script again. The first publish creates `gh-pages`.
+Publishing refuses uncommitted changes, including staged and untracked files,
+and warns when the current branch is not `dev`. Commit or stash changes and
+switch to the intended source branch before publishing. Dry runs allow dirty
+trees so changes can undergo validation before a commit.
 
 The push remote defaults to `origin`. Choose another remote name or an HTTPS
-URL with `--remote` when SSH fails SAML SSO; configure Git's HTTPS credential
-helper or provide an approved token without storing it in source files:
+URL with `--remote` when SSH fails SAML SSO. Authenticate GitHub CLI with the
+intended account first (`gh auth login --hostname github.com` if needed), then
+select ScottHMcKean and configure gh's HTTPS credential helper:
 
 ```bash
+gh auth switch --hostname github.com --user ScottHMcKean
+gh auth setup-git --hostname github.com
 scripts/deploy_docs.sh --remote https://github.com/databricks-solutions/model-landscape.git
 ```
+
+Use a remote URL without a token and let the credential helper supply it.
+Do not put a token in `--remote`: process listings and shell history can expose
+it. Authorize the account's credentials for the organization's SAML SSO when
+required, and never store tokens in source files.
 
 One-time owner setup (after the first publish creates the branch):
 

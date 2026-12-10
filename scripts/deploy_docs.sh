@@ -25,6 +25,16 @@ while (( $# )); do
 done
 
 repo_root=$PWD
+if (( ! dry_run )); then
+    if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
+        echo "Refusing to publish docs with uncommitted changes; commit or stash them first." >&2
+        exit 1
+    fi
+    branch=$(git branch --show-current)
+    if [[ "$branch" != dev ]]; then
+        echo "Warning: publishing docs from ${branch:-detached HEAD}; expected dev." >&2
+    fi
+fi
 docs_tmp=$(mktemp -d "${TMPDIR:-/tmp}/model-landscape-publish.XXXXXX")
 trap 'rm -rf "$docs_tmp"' EXIT
 python_bin=$(uv run --no-sync python -c 'import sys; print(sys.executable)')
@@ -60,7 +70,7 @@ done
 git remote add publish "$push_url"
 if git ls-remote --exit-code --heads publish refs/heads/gh-pages > /dev/null; then
     git fetch --quiet publish refs/heads/gh-pages
-    git reset --mixed FETCH_HEAD
+    git reset -q --mixed FETCH_HEAD
 else
     status=$?
     if (( status != 2 )); then
@@ -72,6 +82,5 @@ if git diff --cached --quiet; then
     echo "Docs already match gh-pages; nothing to publish."
     exit 0
 fi
-git commit -m "Publish documentation" \
-    -m "Co-authored-by: omnigent <noreply@omnigent.ai>"
+git commit -m "Publish documentation"
 git push publish HEAD:refs/heads/gh-pages
