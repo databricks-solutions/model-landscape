@@ -18,11 +18,12 @@ workspace, end-to-end.
 
 ### Deploy the bundle
 
+`databricks bundle deploy` rebuilds the wheel automatically via the
+`artifacts` block in `databricks.yml` — no manual `uv build` step.
+
 ```bash
 git clone https://github.com/databricks-solutions/model-landscape.git
 cd model-landscape
-uv build --wheel --out-dir dist
-uv build --wheel --out-dir dist mlflow-lens
 
 databricks bundle deploy -t warehouse_only \
   --var "sql_warehouse_id=<your-warehouse-id>" \

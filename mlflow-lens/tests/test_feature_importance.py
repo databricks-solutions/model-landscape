@@ -99,9 +99,7 @@ def test_shap_importance_logs_artifacts(experiment_id, data, fitted_rf):
             fitted_rf, X, feature_names=names, max_samples=20, top_n=4, log=True
         )
     client = mlflow.tracking.MlflowClient()
-    json_path = client.download_artifacts(
-        run.info.run_id, "lens/panels/feature_importance.json"
-    )
+    json_path = client.download_artifacts(run.info.run_id, "lens/panels/feature_importance.json")
     payload = json.loads(Path(json_path).read_text())
     assert payload["type"] == "feature_importance"
     assert payload["top_n"] == 4

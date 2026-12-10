@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-import tomllib
 
 import mlflow_lens
-import model_landscape
+import tomllib
 
+import model_landscape
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_VERSION = "0.2.0"

@@ -56,9 +56,7 @@ def _resolve_names(X: Any, feature_names: list[str] | None) -> list[str]:
         return list(feature_names)
     if hasattr(X, "columns"):
         return list(X.columns)
-    raise ValueError(
-        "feature_names is required when X is not a pandas DataFrame"
-    )
+    raise ValueError("feature_names is required when X is not a pandas DataFrame")
 
 
 def _head(X: Any, n: int) -> Any:
@@ -133,15 +131,11 @@ def shap_importance(
         expl = shap.KernelExplainer(predict, background)
         shap_values = expl.shap_values(X_explain, nsamples=nsamples, silent=True)
     else:
-        raise ValueError(
-            f"explainer must be 'tree', 'kernel', or None; got {explainer!r}"
-        )
+        raise ValueError(f"explainer must be 'tree', 'kernel', or None; got {explainer!r}")
 
     importances = _mean_abs_shap(shap_values)
     if len(importances) != len(names):
-        raise ValueError(
-            f"got {len(importances)} SHAP importances but {len(names)} feature names"
-        )
+        raise ValueError(f"got {len(importances)} SHAP importances but {len(names)} feature names")
     return _build(names, importances, top_n=top_n, **layout)
 
 

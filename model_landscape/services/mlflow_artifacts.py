@@ -6,7 +6,6 @@ from typing import Any
 
 from model_landscape.domain.models import MLflowLensArtifacts
 
-
 LENS_VERSION_TAG = "lens.version"
 LENS_HAS_SUMMARY_TAG = "lens.has_summary"
 LENS_HAS_DRIFT_TAG = "lens.has_drift"
@@ -99,9 +98,17 @@ def panel_artifact_path(panel_type: str) -> str:
 def discover_lens_artifact_refs(tags: Mapping[str, Any]) -> tuple[LensArtifactRef, ...]:
     refs: list[LensArtifactRef] = []
     if _truthy_tag(tags.get(LENS_HAS_SUMMARY_TAG)):
-        refs.append(LensArtifactRef(kind="summary", path=LENS_SUMMARY_ARTIFACT_PATH, tag_name=LENS_HAS_SUMMARY_TAG))
+        refs.append(
+            LensArtifactRef(
+                kind="summary", path=LENS_SUMMARY_ARTIFACT_PATH, tag_name=LENS_HAS_SUMMARY_TAG
+            )
+        )
     if _truthy_tag(tags.get(LENS_HAS_DRIFT_TAG)):
-        refs.append(LensArtifactRef(kind="drift", path=LENS_DRIFT_ARTIFACT_PATH, tag_name=LENS_HAS_DRIFT_TAG))
+        refs.append(
+            LensArtifactRef(
+                kind="drift", path=LENS_DRIFT_ARTIFACT_PATH, tag_name=LENS_HAS_DRIFT_TAG
+            )
+        )
 
     panel_tags = sorted(
         (str(key), value)
@@ -111,7 +118,7 @@ def discover_lens_artifact_refs(tags: Mapping[str, Any]) -> tuple[LensArtifactRe
     for tag_name, tag_value in panel_tags:
         if not _truthy_tag(tag_value):
             continue
-        panel_type = tag_name[len(LENS_PANEL_TAG_PREFIX):].strip()
+        panel_type = tag_name[len(LENS_PANEL_TAG_PREFIX) :].strip()
         if panel_type:
             refs.append(
                 LensArtifactRef(
@@ -137,7 +144,15 @@ def summarize_lens_run(run_id: str | None, tags: Mapping[str, Any]) -> MLflowLen
 
 
 def parse_lens_summary(payload: Mapping[str, Any]) -> LensSummaryArtifact:
-    known = {"lens_version", "schema_version", "task", "primary_metric", "score", "dataset", "notes"}
+    known = {
+        "lens_version",
+        "schema_version",
+        "task",
+        "primary_metric",
+        "score",
+        "dataset",
+        "notes",
+    }
     return LensSummaryArtifact(
         schema_version=_normalize(payload.get("schema_version")) or "unknown",
         lens_version=_normalize(payload.get("lens_version")) or None,
@@ -164,9 +179,15 @@ def parse_lens_panel(payload: Mapping[str, Any]) -> LensPanelArtifact:
 def parse_lens_drift(payload: Mapping[str, Any]) -> LensDriftArtifact:
     known = {"lens_version", "schema_version", "reference_run_id", "features", "prediction_shift"}
     raw_features = payload.get("features")
-    features = tuple(dict(item) for item in raw_features if isinstance(item, Mapping)) if isinstance(raw_features, list) else ()
+    features = (
+        tuple(dict(item) for item in raw_features if isinstance(item, Mapping))
+        if isinstance(raw_features, list)
+        else ()
+    )
     raw_prediction_shift = payload.get("prediction_shift")
-    prediction_shift = dict(raw_prediction_shift) if isinstance(raw_prediction_shift, Mapping) else None
+    prediction_shift = (
+        dict(raw_prediction_shift) if isinstance(raw_prediction_shift, Mapping) else None
+    )
     return LensDriftArtifact(
         schema_version=_normalize(payload.get("schema_version")) or "unknown",
         lens_version=_normalize(payload.get("lens_version")) or None,
