@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import types
 
 import pytest
@@ -157,6 +158,9 @@ def real_mlflow(monkeypatch):
     tracking_uri = utils._tracking_uri
     registry_uri = _model_registry.utils._registry_uri
     monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    # Record the original value even when absent so teardown removes MLflow's export.
+    monkeypatch.setenv("MLFLOW_REGISTRY_URI", "")
+    monkeypatch.delenv("MLFLOW_REGISTRY_URI")
     monkeypatch.setattr(utils, "_tracking_uri", None)
     monkeypatch.setenv("DATABRICKS_HOST", "https://example.cloud.databricks.com")
     monkeypatch.setenv("DATABRICKS_TOKEN", "dummy-token")
@@ -172,10 +176,13 @@ def real_mlflow(monkeypatch):
         mlflow.set_registry_uri(registry_uri)
 
 
+@pytest.mark.parametrize("tracking_uri", [None, ""])
 def test_mlflow_discovery_constructs_real_client_with_default_tracking(
-    real_mlflow, monkeypatch, tmp_path
+    real_mlflow, monkeypatch, tmp_path, tracking_uri
 ):
     monkeypatch.chdir(tmp_path)
+    if tracking_uri is not None:
+        monkeypatch.setenv("MLFLOW_TRACKING_URI", tracking_uri)
     service = MLflowDiscoveryService()
 
     assert service.available, service._init_error
@@ -219,3 +226,16 @@ def test_mlflow_discovery_logs_client_failure(monkeypatch, caplog):
     with caplog.at_level("WARNING"):
         assert not service.available
     assert "RuntimeError: client construction failed" in caplog.text
+
+
+def test_real_mlflow_fixture_restores_registry_env(monkeypatch):
+    monkeypatch.delenv("MLFLOW_REGISTRY_URI", raising=False)
+    with pytest.MonkeyPatch.context() as fixture_patch:
+        fixture = real_mlflow.__wrapped__(fixture_patch)
+        mlflow = next(fixture)
+        try:
+            mlflow.set_registry_uri("databricks-uc")
+            assert os.environ["MLFLOW_REGISTRY_URI"] == "databricks-uc"
+        finally:
+            fixture.close()
+    assert "MLFLOW_REGISTRY_URI" not in os.environ

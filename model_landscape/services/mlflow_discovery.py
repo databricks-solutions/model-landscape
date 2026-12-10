@@ -14,7 +14,8 @@ logger = logging.getLogger(__name__)
 
 def _configure_mlflow(mlflow: Any) -> None:
     """Use Databricks tracking when MLflow resolves an implicit local default."""
-    if "MLFLOW_TRACKING_URI" not in os.environ:
+    # MLflow 3.x exports MLFLOW_TRACKING_URI in set_tracking_uri, protecting programmatic URIs too.
+    if not os.environ.get("MLFLOW_TRACKING_URI"):
         local_defaults = {
             "sqlite:///mlflow.db",
             f"sqlite:///{Path('mlflow.db').resolve().as_posix()}",
