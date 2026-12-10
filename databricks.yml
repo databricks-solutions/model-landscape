@@ -1,5 +1,6 @@
 bundle:
   name: model-landscape
+  databricks_cli_version: ">= 1.28.0"
 
 artifacts:
   default:
@@ -14,7 +15,8 @@ include:
 
 variables:
   app_name:
-    default: model-landscape
+    description: App name, at most 30 lowercase letters, digits, or hyphens
+    default: model-landscape-${workspace.current_user.domain_friendly_name}
   sql_warehouse_id:
     description: Existing SQL warehouse for the app and refresh workflow
   control_plane_catalog:
@@ -57,5 +59,7 @@ targets:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
   prod:
     mode: production
+    variables:
+      app_name: model-landscape
     workspace:
       root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}

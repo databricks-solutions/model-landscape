@@ -16,7 +16,7 @@ Model Landscape supports two modes:
 
 You need a workspace with:
 
-- Databricks CLI auth already working
+- Databricks CLI 1.28.0 or newer with auth already working
 - one SQL warehouse
 - privileges to create or run a Spark-capable Databricks workflow job
 - an approved Databricks node type for the shared refresh cluster
@@ -38,27 +38,28 @@ If the operator cannot manage the app's `sql_warehouse` resource, do not keep re
 The manual guide also now includes a detailed refresh-job creation and verification sequence for that path, including `jobs create`, `jobs reset`, `jobs get`, `jobs run-now`, and the `REFRESH_JOB_ID` hardening step.
 If the customer workspace already has a shared refresh job, prefer reusing that exact job ID by resetting it to the generated `refresh-job.json` contract and then wiring the app with `REFRESH_JOB_ID`.
 
-On Databricks CLI `v0.260.0`, the bundle can bind the SQL warehouse to the app but cannot automatically attach app-level `job` or `database` resources. That means:
+Use Databricks CLI **1.28.0 or newer**. The bundle uses inline app configuration:
 
-- `warehouse_only` is fully automated
-- `dev` / `prod` automate the workflow-side Lakebase sync inputs
-- the app-side Lakebase read path is enabled either from the workspace setup fields in the UI or by pre-populating `LAKEBASE_INSTANCE_NAME` / `LAKEBASE_DATABASE_NAME` in `app.yaml` before `databricks apps deploy`
-- the bundle-managed refresh workflow is one shared Spark job (`<app-name>-refresh`) scheduled hourly by default
-- each monitor stores its own drift/performance cadence in the control plane, so one shared job can service many monitors without creating one Databricks job per model
-- the app can accelerate onboarding refreshes asynchronously by resolving `REFRESH_JOB_ID` first, then falling back to `REFRESH_JOB_NAME` (default `model-landscape-refresh`)
-- the shared refresh job now uses job-level parameters that are pushed into the wheel task's named arguments, and the app triggers `jobs/run-now` with `job_parameters`, so `catalog`, `schema`, `scope`, and `model_key` overrides now reach the deployed workflow correctly. The workflow entrypoint also upgrades `scope=scheduler` plus a single `model_key` to `bootstrap` as a safety fallback
-- when `REFRESH_JOB_NAME` is used, the resolver now falls back to full-workspace exact, suffix, and substring matching, so Databricks Asset Bundles development job names such as `[dev user] model-landscape-refresh` still resolve reliably
-- `REFRESH_JOB_ID` and `REFRESH_JOB_NAME` are deploy-time app environment variables in `app.yaml`; they are not values the operator edits during onboarding inside the app
-- one shared refresh job remains the default deployment shape; a second bootstrap/backfill job is an optional large-tenant extension only
-- if you explicitly set `BOOTSTRAP_REFRESH_JOB_ID` or `BOOTSTRAP_REFRESH_JOB_NAME`, direct bootstrap/backfill triggers use that optional second workflow, but readiness and scheduler-only fallback still depend on the main shared workflow
+- the SQL warehouse and refresh job bindings grant the app `CAN_USE` and
+  `CAN_MANAGE_RUN`, respectively, and supply their IDs through `valueFrom`
+- catalog, schema, optional Lakebase settings, and Genie space ID come from bundle variables
+- the CLI resolves those references and writes the deployed `app.yaml`; the checked-in
+  template contains no workspace IDs
+- `bundle run control_plane` deploys the app source and starts the app
+- the shared Spark workflow handles each monitor's configured cadence
+- `warehouse_only` and `dev` pause job schedules because they use development mode;
+  invoke `bundle run refresh_control_plane` explicitly, or use `prod` for an active
+  hourly schedule
 
-The commands below assume the default bundle variable `app_name=model-landscape`.
-If you override `app_name`, replace the app name in every `databricks apps ...` command and either:
+Development app names default to `model-landscape-${workspace.current_user.domain_friendly_name}`.
+App names must remain workspace-unique and contain at most 30 lowercase letters,
+digits, or hyphens. Supply a shorter `app_name` when necessary, or when deploying
+multiple targets into one workspace. The `prod` target defaults to `model-landscape`.
 
-- set `REFRESH_JOB_ID=<job-id>` before `databricks apps deploy`, or
-- set `REFRESH_JOB_NAME=<app-name>-refresh`
-
-Keep the checked-in `app.yaml` template environment-neutral. Set `REFRESH_JOB_ID` in the deployed app source for each workspace, but do not commit a real workspace job ID back into the repo template.
+The bundle sets `REFRESH_JOB_ID` to its own refresh workflow. Manual existing-app
+deployments can still set `REFRESH_JOB_ID` or fall back to `REFRESH_JOB_NAME`.
+An optional second bootstrap workflow requires its own configuration and grant;
+the standard bundle creates one shared refresh workflow.
 
 If no shared refresh workflow exists in the workspace yet, onboarding can still save the monitor config, but no scheduled pickup can happen until that shared workflow is created and the app points at it.
 
@@ -228,55 +229,70 @@ If you know the workspace will monitor very large or very wide inference tables,
 This section assumes the bundle is managing creation of the Databricks App resource.
 If the app already exists and you want to preserve its current service principal, use [Existing App Deployment](existing_app.md) instead of this section.
 
+Set variables in the shell that will run **all** bundle commands, so deploy and
+run resolve the same configuration:
+
+```bash
+export BUNDLE_VAR_sql_warehouse_id="<sql-warehouse-id>"
+export BUNDLE_VAR_refresh_node_type_id="<spark-node-type-id>"
+export BUNDLE_VAR_control_plane_catalog="<control-plane-catalog>"
+export BUNDLE_VAR_control_plane_schema="<control-plane-schema>"
+export BUNDLE_VAR_app_name="model-landscape-<your-suffix>"
+```
+
 Warehouse-only:
 
 ```bash
-databricks bundle deploy \
-  -t warehouse_only \
-  --var "sql_warehouse_id=<sql-warehouse-id>" \
-  --var "refresh_node_type_id=<spark-node-type-id>" \
-  --var "control_plane_catalog=<control-plane-catalog>" \
-  --var "control_plane_schema=<control-plane-schema>"
-
-databricks apps start model-landscape
-
-databricks apps deploy model-landscape \
-  --source-code-path /Workspace/Users/<your-email>/.bundle/model-landscape/warehouse_only/files
-
-databricks apps get model-landscape
+databricks bundle validate --strict -t warehouse_only --profile <profile>
+databricks bundle deploy -t warehouse_only --profile <profile> &&
+databricks bundle run control_plane -t warehouse_only --profile <profile>
 ```
 
-Lakebase-enabled:
+For Lakebase reads, also set the existing database configuration before deploying:
 
 ```bash
-databricks bundle deploy \
-  -t dev \
-  --var "sql_warehouse_id=<sql-warehouse-id>" \
-  --var "refresh_node_type_id=<spark-node-type-id>" \
-  --var "control_plane_catalog=<control-plane-catalog>" \
-  --var "control_plane_schema=<control-plane-schema>" \
-  --var "lakebase_instance_name=<lakebase-instance-name>" \
-  --var "lakebase_database_name=<lakebase-database-name>" \
-  --var "lakebase_pguser=<lakebase-db-user>"
+export BUNDLE_VAR_lakebase_instance_name="<lakebase-instance-name>"
+export BUNDLE_VAR_lakebase_database_name="<lakebase-database-name>"
+export BUNDLE_VAR_lakebase_pguser="<lakebase-db-user>"
 
-databricks apps start model-landscape
+databricks bundle deploy -t dev --profile <profile> &&
+databricks bundle run control_plane -t dev --profile <profile>
+```
 
-databricks apps deploy model-landscape \
-  --source-code-path /Workspace/Users/<your-email>/.bundle/model-landscape/dev/files
+Both development targets pause scheduled triggers. For manual scheduler pickup:
 
-databricks apps get model-landscape
+```bash
+databricks bundle run refresh_control_plane -t warehouse_only --profile <profile>
+# Use -t dev if that is where you deployed.
+```
+
+For an active hourly schedule, use `prod` consistently for validate, deploy, and
+run. Its workspace path is shared, so review the name and permissions first:
+
+```bash
+# Use a stable workspace-unique production name.
+export BUNDLE_VAR_app_name="model-landscape"
+databricks bundle validate --strict -t prod --profile <profile>
+databricks bundle deploy -t prod --profile <profile> &&
+databricks bundle run control_plane -t prod --profile <profile>
 ```
 
 Expected result:
 
-- the app `model-landscape` is created
-- the workflow `<app-name>-refresh` is created on Spark job compute, where `<app-name>` is `model-landscape` unless you overrode `app_name`
-- the workflow is scheduled hourly by default and acts as the shared pickup path for newly saved monitors
-- `databricks apps start model-landscape` brings the app compute into `ACTIVE`
-- after `databricks apps deploy`, the app source is deployed to compute
-- on CLI `v0.260.0`, the app resource only binds the SQL warehouse; Lakebase app reads are configured from the app session fields or app env overrides
+- the app starts with the selected warehouse and control-plane namespace
+- its refresh-job ID matches the bundle-managed workflow
+- the platform grants the app `CAN_USE` on the warehouse and `CAN_MANAGE_RUN` on the job
+- the refresh workflow uses Spark job compute; its hourly trigger runs in `prod`
+  and remains paused in development targets
+
+For Git or manual deployments, generate a configuration with literal values
+using [Existing App Deployment](existing_app.md). The inline bundle configuration
+only applies to bundle-managed deployments.
 
 ## 4. Grant the app access
+
+Replace `model-landscape` in the permission examples below with your deployed
+app name (`BUNDLE_VAR_app_name`).
 
 Model Landscape creates an app service principal automatically, but it does not receive warehouse or Unity Catalog access by default.
 Also do not assume the bundle's `sql_warehouse: CAN_USE` binding is sufficient forever. If the app is started, source-deployed, restarted, or otherwise managed outside the bundle lifecycle, explicitly verify the warehouse grant after deployment.
@@ -295,7 +311,7 @@ Then grant the app identity all of the following:
 - read/write access to the control-plane catalog/schema/tables
 - if Model Landscape should create the control-plane tables itself, `CREATE TABLE` in the control-plane schema
 
-Treat the warehouse grant as a post-deploy check, not a one-time assumption. After every `databricks apps start model-landscape` + `databricks apps deploy model-landscape ...` cycle, verify the same app identity still has `CAN_USE` on the configured SQL warehouse and regrant it if the app shows warehouse-access errors.
+Treat the warehouse grant as a post-deploy check, not a one-time assumption. After every `databricks bundle run control_plane` or manual app deployment, verify the same app identity still has `CAN_USE` on the configured SQL warehouse and regrant it if the app shows warehouse-access errors.
 If you want the app to accelerate onboarding with `Run now`, also verify `CAN MANAGE RUN` on the refresh workflow. If that permission is unavailable, the shared hourly job still remains the default pickup path only if that workflow already exists and the app is wired to it through `REFRESH_JOB_ID` or `REFRESH_JOB_NAME`.
 If `REFRESH_JOB_ID` is set, use that exact job as the permission target and grant the app service principal `CAN_MANAGE_RUN` on job `<REFRESH_JOB_ID>`.
 If you configure `BOOTSTRAP_REFRESH_JOB_ID` for the optional second lane, grant the app service principal `CAN_MANAGE_RUN` on that second job too if you expect direct `Run First Refresh` acceleration through it. Without that grant, onboarding should still work in scheduler-only mode through the main shared workflow.
@@ -555,8 +571,10 @@ Expected result:
 - Missing Lakebase access for the job identity:
   - warehouse metrics refresh, but the Lakebase projection does not update
 - App compute stopped:
-  - `databricks apps get model-landscape` shows stopped or unavailable compute; run `databricks apps start model-landscape`
+  - for a bundle-managed app, run `databricks bundle run control_plane -t <target> --profile <profile>` with the original bundle variables
+  - for a manual app deployment, use `databricks apps start <app-name> --profile <profile>`
 - App resource exists but source is not deployed:
-  - the app reports that source code has not been deployed yet; rerun `databricks apps deploy model-landscape --source-code-path ...`
+  - for a bundle-managed app, rerun `databricks bundle run control_plane -t <target> --profile <profile>`
+  - for a manual app deployment, rerun `databricks apps deploy <app-name> --source-code-path <source-path> --profile <profile>`
 - Insufficient source history:
   - the monitor saves, but refresh reports that no comparable baseline/current window exists yet

@@ -17,3 +17,6 @@ mlflow.db
 
 # MkDocs build output
 site/
+
+# Local Databricks bundle state and workspace variable overrides
+.databricks/

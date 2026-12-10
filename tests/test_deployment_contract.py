@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import tomllib
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,21 +32,46 @@ def test_bundle_builds_app_and_mlflow_lens_wheels() -> None:
     assert "../dist/*.whl" in (REPO_ROOT / "resources" / "tutorial.yml").read_text()
 
 
-def test_app_resource_uses_only_supported_sql_warehouse_binding() -> None:
-    text = (REPO_ROOT / "resources" / "app.yml").read_text()
+def test_bundle_app_injects_resources_and_workspace_configuration() -> None:
+    app = yaml.safe_load((REPO_ROOT / "resources/app.yml").read_text())["resources"]["apps"][
+        "control_plane"
+    ]
+    resources = {resource["name"]: resource for resource in app["resources"]}
+    env = {entry["name"]: entry for entry in app["config"]["env"]}
 
-    assert "database:" not in text
-    assert "\n          job:" not in text
-    assert "sql_warehouse:" in text
+    assert resources["sql_warehouse"]["sql_warehouse"] == {
+        "id": "${var.sql_warehouse_id}",
+        "permission": "CAN_USE",
+    }
+    assert resources["refresh_job"]["job"] == {
+        "id": "${resources.jobs.refresh_control_plane.id}",
+        "permission": "CAN_MANAGE_RUN",
+    }
+    assert env["SQL_WAREHOUSE_ID"]["value_from"] == "sql_warehouse"
+    assert env["REFRESH_JOB_ID"]["value_from"] == "refresh_job"
+    assert env["CONTROL_PLANE_CATALOG"]["value"] == "${var.control_plane_catalog}"
+    assert env["CONTROL_PLANE_SCHEMA"]["value"] == "${var.control_plane_schema}"
+    assert env["REFRESH_JOB_NAME"]["value"] == "${resources.jobs.refresh_control_plane.name}"
+    assert env["LAKEBASE_INSTANCE_NAME"]["value"] == "${var.lakebase_instance_name}"
+    assert env["LAKEBASE_DATABASE_NAME"]["value"] == "${var.lakebase_database_name}"
+    assert "PYTHONPATH" not in env
+    assert app["config"]["command"] == ["python", "-m", "model_landscape.app"]
+    assert (REPO_ROOT / "resources" / app["source_code_path"]).resolve() == REPO_ROOT
 
 
-def test_app_yaml_does_not_require_unsupported_job_binding() -> None:
-    text = (REPO_ROOT / "app.yaml").read_text()
+def test_app_yaml_resource_references_match_bundle_bindings() -> None:
+    template = yaml.safe_load((REPO_ROOT / "app.yaml").read_text())
+    app = yaml.safe_load((REPO_ROOT / "resources/app.yml").read_text())["resources"]["apps"][
+        "control_plane"
+    ]
+    bindings = {entry["name"] for entry in app["resources"]}
+    env = {entry["name"]: entry for entry in template["env"]}
 
-    assert "valueFrom: refresh_job" not in text
-    assert 'value: ""' in text
-    assert '  - name: CONTROL_PLANE_CATALOG\n    value: ""' in text
-    assert '  - name: CONTROL_PLANE_SCHEMA\n    value: ""' in text
+    assert env["SQL_WAREHOUSE_ID"]["valueFrom"] == "sql_warehouse"
+    assert env["REFRESH_JOB_ID"]["valueFrom"] == "refresh_job"
+    assert all(entry["valueFrom"] in bindings for entry in template["env"] if "valueFrom" in entry)
+    assert "PYTHONPATH" not in env
+    assert template["command"] == app["config"]["command"]
 
 
 def test_bundle_requires_explicit_control_plane_namespace_vars() -> None:

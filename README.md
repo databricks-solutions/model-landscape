@@ -50,23 +50,29 @@ uv run --extra docs mkdocs serve
 ## Quick deploy
 
 `databricks bundle deploy` rebuilds the wheel automatically — no manual
-`uv build` needed.
+`uv build` needed. Use Databricks CLI 1.28.0 or newer.
 
 ```bash
 git clone https://github.com/databricks-solutions/model-landscape.git
 cd model-landscape
 
-databricks bundle deploy -t warehouse_only \
-  --var "sql_warehouse_id=<id>" \
-  --var "refresh_node_type_id=<node-type>" \
-  --var "control_plane_catalog=<catalog>" \
-  --var "control_plane_schema=model_landscape_control_plane"
+# Keep these variables in the same shell for deploy and bundle run.
+export BUNDLE_VAR_sql_warehouse_id="<id>"
+export BUNDLE_VAR_refresh_node_type_id="<node-type>"
+export BUNDLE_VAR_control_plane_catalog="<catalog>"
+export BUNDLE_VAR_control_plane_schema="model_landscape_control_plane"
+# Choose a workspace-unique name, at most 30 lowercase letters, digits, or hyphens.
+export BUNDLE_VAR_app_name="model-landscape-<your-suffix>"
 
-databricks apps start model-landscape
-databricks apps deploy model-landscape \
-  --source-code-path /Workspace/Users/<email>/.bundle/model-landscape/warehouse_only/files
-databricks bundle run tutorial_mlops
+databricks bundle deploy -t warehouse_only --profile <profile> &&
+databricks bundle run control_plane -t warehouse_only --profile <profile>
+databricks bundle run tutorial_mlops -t warehouse_only --profile <profile>
 ```
+
+The `warehouse_only` and `dev` targets pause scheduled jobs. Trigger a refresh
+with `databricks bundle run refresh_control_plane -t warehouse_only --profile <profile>`;
+use `prod` for an active hourly schedule. The bundle injects the warehouse,
+control-plane namespace, and refresh-job ID into the app.
 
 Full first-time-setup guide: [Get started](https://databricks-solutions.github.io/model-landscape/getting_started.html).
 
