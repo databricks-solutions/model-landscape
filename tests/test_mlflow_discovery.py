@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
 import types
+
+import pytest
 
 from model_landscape.services.mlflow_discovery import MLflowDiscoveryService
 
@@ -103,6 +106,7 @@ class _FakeClient:
 def test_mlflow_discovery_reads_registered_model_signature(monkeypatch) -> None:
     fake_mlflow = types.SimpleNamespace(
         MlflowClient=_FakeClient,
+        get_tracking_uri=lambda: "databricks",
         set_registry_uri=lambda uri: uri,
         models=types.SimpleNamespace(
             get_model_info=lambda uri: _FakeModelInfo(["amount", "velocity_7d"])
@@ -125,6 +129,7 @@ def test_mlflow_discovery_reads_registered_model_signature(monkeypatch) -> None:
 def test_mlflow_discovery_reads_experiment_metadata(monkeypatch) -> None:
     fake_mlflow = types.SimpleNamespace(
         MlflowClient=_FakeClient,
+        get_tracking_uri=lambda: "databricks",
         set_registry_uri=lambda uri: uri,
         models=types.SimpleNamespace(
             get_model_info=lambda uri: _FakeModelInfo(["amount", "velocity_7d"])
@@ -142,3 +147,95 @@ def test_mlflow_discovery_reads_experiment_metadata(monkeypatch) -> None:
     assert discovery.feature_columns == ("amount", "velocity_7d")
     assert discovery.lens_artifacts.lens_version == "0.2.0"
     assert discovery.lens_artifacts.panels == ("feature_importance",)
+
+
+@pytest.fixture
+def real_mlflow(monkeypatch):
+    import mlflow
+    from mlflow.tracking import _model_registry
+    from mlflow.tracking._tracking_service import utils
+
+    tracking_uri = utils._tracking_uri
+    registry_uri = _model_registry.utils._registry_uri
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    # Record the original value even when absent so teardown removes MLflow's export.
+    monkeypatch.setenv("MLFLOW_REGISTRY_URI", "")
+    monkeypatch.delenv("MLFLOW_REGISTRY_URI")
+    monkeypatch.setattr(utils, "_tracking_uri", None)
+    monkeypatch.setenv("DATABRICKS_HOST", "https://example.cloud.databricks.com")
+    monkeypatch.setenv("DATABRICKS_TOKEN", "dummy-token")
+
+    def no_network(*args, **kwargs):
+        pytest.fail("MLflow client construction must not access the network")
+
+    monkeypatch.setattr("requests.sessions.Session.request", no_network)
+    try:
+        yield mlflow
+    finally:
+        mlflow.set_tracking_uri(tracking_uri)
+        mlflow.set_registry_uri(registry_uri)
+
+
+@pytest.mark.parametrize("tracking_uri", [None, ""])
+def test_mlflow_discovery_constructs_real_client_with_default_tracking(
+    real_mlflow, monkeypatch, tmp_path, tracking_uri
+):
+    monkeypatch.chdir(tmp_path)
+    if tracking_uri is not None:
+        monkeypatch.setenv("MLFLOW_TRACKING_URI", tracking_uri)
+    service = MLflowDiscoveryService()
+
+    assert service.available, service._init_error
+    assert isinstance(service._client, real_mlflow.MlflowClient)
+    assert real_mlflow.get_tracking_uri() == "databricks"
+    assert service._client.tracking_uri == "databricks"
+    assert service._client._registry_uri == "databricks-uc"
+
+
+def test_mlflow_discovery_respects_explicit_tracking_env(real_mlflow, monkeypatch):
+    tracking_uri = "https://tracking.example.com"
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", tracking_uri)
+    service = MLflowDiscoveryService()
+
+    assert service.available, service._init_error
+    assert real_mlflow.get_tracking_uri() == tracking_uri
+    assert service._client.tracking_uri == tracking_uri
+
+
+def test_mlflow_discovery_respects_programmatic_tracking(real_mlflow):
+    tracking_uri = "https://tracking.example.com"
+    real_mlflow.set_tracking_uri(tracking_uri)
+    service = MLflowDiscoveryService()
+
+    assert service.available, service._init_error
+    assert service._client.tracking_uri == tracking_uri
+
+
+def test_mlflow_discovery_logs_client_failure(monkeypatch, caplog):
+    def fail_client():
+        raise RuntimeError("client construction failed")
+
+    fake_mlflow = types.SimpleNamespace(
+        MlflowClient=fail_client,
+        get_tracking_uri=lambda: "databricks",
+        set_registry_uri=lambda uri: uri,
+    )
+    monkeypatch.setitem(__import__("sys").modules, "mlflow", fake_mlflow)
+    service = MLflowDiscoveryService()
+
+    with caplog.at_level("WARNING"):
+        assert not service.available
+    assert "RuntimeError: client construction failed" in caplog.text
+
+
+def test_real_mlflow_fixture_restores_registry_env(monkeypatch):
+    monkeypatch.delenv("MLFLOW_REGISTRY_URI", raising=False)
+    with pytest.MonkeyPatch.context() as fixture_patch:
+        fixture = real_mlflow.__wrapped__(fixture_patch)
+        mlflow = next(fixture)
+        try:
+            mlflow.set_registry_uri("databricks-uc")
+            assert os.environ["MLFLOW_REGISTRY_URI"] == "databricks-uc"
+        finally:
+            fixture.close()
+    assert "MLFLOW_REGISTRY_URI" not in os.environ
