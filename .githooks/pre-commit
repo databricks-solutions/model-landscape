@@ -14,13 +14,14 @@ if [ -z "$staged_py" ]; then
     exit 0
 fi
 
-# Use uv run so the hook works whether or not the user activated the venv.
+# Use frozen uv run so the hook works without an activated venv and never
+# rewrites uv.lock when the local package index differs from the lockfile.
 # If ruff isn't installed (`uv sync --extra dev` hasn't been run yet) we
 # bail with a clear message rather than a python traceback.
-if ! uv run --quiet --extra dev ruff --version >/dev/null 2>&1; then
+if ! uv run --frozen --quiet --extra dev ruff --version >/dev/null 2>&1; then
     echo "ruff not available. Run 'uv sync --extra dev' once, then re-commit." >&2
     exit 1
 fi
 
-echo "$staged_py" | xargs uv run --quiet --extra dev ruff check --fix --exit-non-zero-on-fix
-echo "$staged_py" | xargs uv run --quiet --extra dev ruff format --check
+echo "$staged_py" | xargs uv run --frozen --quiet --extra dev ruff check --fix --exit-non-zero-on-fix
+echo "$staged_py" | xargs uv run --frozen --quiet --extra dev ruff format --check

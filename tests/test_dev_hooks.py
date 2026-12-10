@@ -20,7 +20,8 @@ def hook_repo(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     hooks = tmp_path / ".githooks"
     hooks.mkdir()
-    shutil.copy(source / ".githooks/pre-push", hooks / "pre-push")
+    for name in ("pre-commit", "pre-push"):
+        shutil.copy(source / ".githooks" / name, hooks / name)
     monkeypatch.setattr(_dev, "__file__", str(tmp_path / "model_landscape/_dev.py"))
     return tmp_path
 
@@ -61,3 +62,45 @@ def test_pre_push_requires_opt_in_and_propagates_failure(hook_repo, frozen):
     env.update(MODEL_LANDSCAPE_CHECK_ON_PUSH="1", MODEL_LANDSCAPE_CHECK_FROZEN=str(int(frozen)))
     assert subprocess.run(hook, cwd=hook_repo, env=env).returncode == 7
     assert (hook_repo / "check-args").read_text() == ("--frozen" if frozen else "")
+
+
+@pytest.mark.parametrize("failure_at", [0, 1, 2, 3])
+def test_pre_commit_freezes_every_uv_command(hook_repo, failure_at):
+    staged = hook_repo / "example.py"
+    staged.write_text("x = 1\n")
+    subprocess.run(["git", "add", "example.py"], cwd=hook_repo, check=True)
+    lock = hook_repo / "uv.lock"
+    lock.write_text("original lockfile\n")
+    bin_dir = hook_repo / "bin"
+    bin_dir.mkdir()
+    uv = bin_dir / "uv"
+    uv.write_text(
+        "#!/usr/bin/env bash\n"
+        'echo "$*" >> uv-calls\n'
+        'if [[ " $* " != *" --frozen "* ]]; then\n'
+        '    echo "rewritten by local index" > uv.lock\n'
+        "    exit 99\n"
+        "fi\n"
+        f"if [[ $(wc -l < uv-calls) -eq {failure_at} ]]; then exit 7; fi\n"
+    )
+    uv.chmod(0o755)
+    env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"])
+    result = subprocess.run(["bash", ".githooks/pre-commit"], cwd=hook_repo, env=env)
+    assert (result.returncode == 0) == (failure_at == 0)
+    calls = (hook_repo / "uv-calls").read_text().splitlines()
+    expected = [
+        "run --frozen --quiet --extra dev ruff --version",
+        "run --frozen --quiet --extra dev ruff check --fix --exit-non-zero-on-fix example.py",
+        "run --frozen --quiet --extra dev ruff format --check example.py",
+    ]
+    assert calls == expected[: failure_at or 3]
+    assert lock.read_text() == "original lockfile\n"
+
+
+def test_pre_commit_skips_uv_without_staged_python(hook_repo):
+    result = subprocess.run(
+        ["bash", ".githooks/pre-commit"], cwd=hook_repo, capture_output=True, text=True
+    )
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert result.stderr == ""
