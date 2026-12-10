@@ -23,6 +23,55 @@ suites through `tests/run_pytest.py`. Run an already deployed job with
 when appropriate). Choose the profile explicitly and include Spark job results
 for Spark changes. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Publish documentation without Actions
+
+The default source branch is `dev`. Build and review its docs locally before
+publishing the static output to `gh-pages`:
+
+```bash
+uv sync --all-packages --extra dev --extra docs --frozen
+scripts/deploy_docs.sh --dry-run
+scripts/deploy_docs.sh
+```
+
+The script runs gallery generation and `mkdocs build --strict` in a temporary
+copy, adds `.nojekyll`, and cleans up on exit. It leaves tracked docs/gallery
+sources and the working tree unchanged. `--dry-run` stops before any Git remote
+access or push. Publishing preserves existing `gh-pages` history and uses a
+normal push (no force); a concurrent publisher can cause a rejected push, in
+which case run the script again. The first publish creates `gh-pages`.
+
+The push remote defaults to `origin`. Choose another remote name or an HTTPS
+URL with `--remote` when SSH fails SAML SSO; configure Git's HTTPS credential
+helper or provide an approved token without storing it in source files:
+
+```bash
+scripts/deploy_docs.sh --remote https://github.com/databricks-solutions/model-landscape.git
+```
+
+One-time owner setup (after the first publish creates the branch):
+
+1. Open the repository's **Settings -> Pages**.
+2. Set **Source: Deploy from a branch**.
+3. Select **gh-pages** and **/ (root)**, then **Save**.
+4. Check <https://databricks-solutions.github.io/model-landscape/> and
+   <https://databricks-solutions.github.io/model-landscape/getting_started.html>.
+   Keep the homepage URL in repository settings pointed at the site root.
+
+Ordinary branch/Jekyll builds require Actions. GitHub's
+[July 8, 2024 Pages changelog](https://github.blog/changelog/2024-07-08-pages-legacy-worker-sunset/)
+explicitly documents the exception: with Actions unavailable or disabled, a
+root `.nojekyll` file bypasses Jekyll and deploys prebuilt static assets directly.
+This does not use the retired legacy Pages worker. The
+[current publishing-source documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+still describes a Pages deployment workflow even for prebuilt `.nojekyll`
+branches; a visible `pages-build-deployment` run alone does not establish that
+repository Actions must be enabled for the documented exception. Owner
+publication must verify the live result under this repository's policies.
+If GitHub blocks that deployment, leave Actions disabled pending legal approval
+and report the blocker. Do not change repository settings to enable Actions.
+Keep `.github/workflows/docs.yml` unchanged for future approved use.
+
 ## Current state
 
 | Branch | Head | Status |
@@ -68,8 +117,8 @@ file, re-tag.
 
 - Tutorial smoke-test in a real Databricks workspace
   (`databricks bundle deploy -t warehouse_only` + `databricks bundle run tutorial_mlops`).
-- Visual review of the published docs site once the GitHub Pages
-  workflow can publish the build after Actions approval.
+- Owner publication and visual review of the docs site using the `gh-pages`
+  static publishing steps above while Actions remains disabled.
 
 ## Conventions worth keeping
 
