@@ -3,7 +3,7 @@ site_description: "Databricks-native model observability: an MLflow enrichment S
 site_url: https://databricks-solutions.github.io/model-landscape/
 repo_url: https://github.com/databricks-solutions/model-landscape
 repo_name: databricks-solutions/model-landscape
-edit_uri: edit/main/docs/
+edit_uri: edit/dev/docs/
 
 docs_dir: docs
 site_dir: site
