@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.classifier import discrimination_threshold
+
 fig = discrimination_threshold(model, X_test, y_test, log=True)
 ```
 

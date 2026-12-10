@@ -118,6 +118,7 @@ with mlflow.start_run() as run:
 
     # Confusion / ROC / feature-importance panels (see "Visualization panels")
     from mlflow_lens.classifier import confusion_matrix, roc_auc
+
     confusion_matrix(model, X_test, y_test, log=True)
     roc_auc(model, X_test, y_test, log=True)
 

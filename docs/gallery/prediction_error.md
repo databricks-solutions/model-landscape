@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.regressor import prediction_error
+
 fig = prediction_error(model, X_test, y_test, log=True)
 ```
 

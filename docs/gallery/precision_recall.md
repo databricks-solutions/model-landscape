@@ -2,6 +2,7 @@
 
 ```python
 from mlflow_lens.classifier import precision_recall
+
 fig = precision_recall(model, X_test, y_test, log=True)
 ```
 
