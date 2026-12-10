@@ -78,6 +78,13 @@ include = ["model_landscape*"]
 pythonpath = ["."]
 testpaths = ["tests"]
 
+[tool.uv]
+# shap (mlflow-lens `shap`/`dev` extras) depends on numba without a usable floor;
+# unconstrained, uv picks numba 0.53.1 / llvmlite 0.36.0 for Python 3.11, whose
+# build guard requires Python <3.10. numba 0.59 / llvmlite 0.42 are the first
+# releases supporting Python 3.12; uv picks newer releases where 3.13 needs them.
+constraint-dependencies = ["numba>=0.59", "llvmlite>=0.42"]
+
 [tool.uv.workspace]
 members = ["mlflow-lens"]
 
