@@ -186,13 +186,45 @@ def _load_summary_artifact(run_id: str) -> dict | None:
 
 
 def _get_logged_model_id(run: Run) -> str | None:
-    """Extract the LoggedModel ID from an MLflow 3.x run, if any."""
+    """Extract the LoggedModel ID for a run, if any.
+
+    MLflow 3.x records logged models in ``run.outputs.model_outputs``. When a
+    run has several model outputs, the most recent one is returned: highest
+    ``step`` first, then latest LoggedModel ``creation_timestamp``. The legacy
+    ``mlflow.loggedModel*`` run tag is a fallback. Runs without outputs (or
+    MLflow 2.x runs, which have no ``outputs`` attribute) return ``None``.
+    """
+    model_id = _model_id_from_outputs(run)
+    if model_id:
+        return model_id
     try:
-        tags = run.data.tags
-        # MLflow 3.x stores model info in tags
-        for key, val in tags.items():
+        for key, val in run.data.tags.items():
             if key.startswith("mlflow.loggedModel"):
                 return val
     except Exception:
         pass
     return None
+
+
+def _model_id_from_outputs(run: Run) -> str | None:
+    """Return the most recent model ID from ``run.outputs.model_outputs``."""
+    outputs = getattr(run, "outputs", None)
+    model_outputs = [
+        o for o in (getattr(outputs, "model_outputs", None) or []) if getattr(o, "model_id", None)
+    ]
+    if not model_outputs:
+        return None
+    if len(model_outputs) == 1:
+        return model_outputs[0].model_id
+
+    client = mlflow.tracking.MlflowClient()
+
+    def _recency(output) -> tuple[int, int]:
+        created = 0
+        try:
+            created = client.get_logged_model(output.model_id).creation_timestamp or 0
+        except Exception:
+            pass
+        return (getattr(output, "step", 0) or 0, created)
+
+    return max(model_outputs, key=_recency).model_id
