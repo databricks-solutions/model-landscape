@@ -27,7 +27,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
   "mlflow-lens",
-  "pyspark>=3.5,<4.0",
+  "pyspark>=3.5,<5.0",
   "pytest>=8.3,<10.0",
   "ruff>=0.6,<1.0",
   # Non-sklearn ML frameworks supported by mlflow-lens panels; pulled in

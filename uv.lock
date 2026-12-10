@@ -1816,7 +1816,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=2.2" },
     { name = "plotly", specifier = ">=5.24" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4.0" },
-    { name = "pyspark", marker = "extra == 'dev'", specifier = ">=3.5,<4.0" },
+    { name = "pyspark", marker = "extra == 'dev'", specifier = ">=3.5,<5.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3,<10.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6,<1.0" },
     { name = "scikit-learn", specifier = ">=1.5" },
@@ -2911,12 +2911,12 @@ wheels = [
 
 [[package]]
 name = "pyspark"
-version = "3.5.10"
+version = "4.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "py4j" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ee/b3/fa1d39278276c100ce77856abd1b55f9f2d5f6d763bf712acb4d5db9236a/pyspark-3.5.10.tar.gz", hash = "sha256:a1c89c22bd4ed5954441aa4bfc83227ba6a483a4b216785ee90d02e2a2b57017", size = 317942231, upload-time = "2026-11-22T22:10:43.698Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/ed/3ef0c795c50d29d6f9778da51f3bbc6695b96237f0234e96077b99c5e980/pyspark-4.2.1.tar.gz", hash = "sha256:d79b7c8ee41e66a9202fe6f600ca90b931ca571ae9dbdf31c58d2672e5102da0", size = 449997486, upload-time = "2026-10-27T17:32:45.778Z" }
 
 [[package]]
 name = "pytest"
