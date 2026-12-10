@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,6 +16,8 @@ from mlflow_lens._compat import has_logged_models
 from mlflow_lens._version import __version__
 
 SUMMARY_ARTIFACT_PATH = "lens/summary.json"
+
+_logger = logging.getLogger(__name__)
 
 
 def log(
@@ -29,6 +32,11 @@ def log(
 
     The summary is stored as a JSON artifact at ``lens/summary.json``
     and enables fast ranking, filtering, and comparison across runs.
+
+    If the active run already has a logged model (MLflow 3.x), its ID is
+    written as ``logged_model_id`` (see :func:`_get_logged_model_id`). The
+    field is omitted when no model has been logged yet, so call ``log()``
+    after logging the model to record it.
     """
     payload: dict = {
         "lens_version": __version__,
@@ -39,6 +47,9 @@ def log(
         "dataset": dataset,
         "notes": notes,
     }
+    logged_model_id = _active_run_logged_model_id()
+    if logged_model_id:
+        payload["logged_model_id"] = logged_model_id
     if extra:
         payload.update(extra)
 
@@ -185,14 +196,92 @@ def _load_summary_artifact(run_id: str) -> dict | None:
         return None
 
 
-def _get_logged_model_id(run: Run) -> str | None:
-    """Extract the LoggedModel ID from an MLflow 3.x run, if any."""
+def _active_run_logged_model_id() -> str | None:
+    """Return the logged model ID of the active run, or ``None``."""
+    if not has_logged_models():
+        return None
+    active = mlflow.active_run()
+    if active is None:
+        return None
     try:
-        tags = run.data.tags
-        # MLflow 3.x stores model info in tags
-        for key, val in tags.items():
+        # Re-fetch: the active Run object does not track outputs logged later.
+        run = mlflow.tracking.MlflowClient().get_run(active.info.run_id)
+    except Exception:
+        _logger.debug("Could not fetch active run %s", active.info.run_id, exc_info=True)
+        return None
+    return _get_logged_model_id(run)
+
+
+def _get_logged_model_id(run: Run) -> str | None:
+    """Extract the LoggedModel ID for a run, if any.
+
+    MLflow 3.x records logged models in ``run.outputs.model_outputs``; that is
+    read first. The legacy ``mlflow.loggedModel*`` run tag is a fallback. Runs
+    without outputs (or MLflow 2.x runs, which have no ``outputs`` attribute)
+    and without the tag return ``None``.
+
+    When a run has several model outputs, the most recent one is chosen:
+
+    1. Only outputs at the highest ``step`` are considered. ``step`` is the
+       training step the model was logged at (``log_model(step=...)``,
+       default 0), not a logging order, so a model logged later at a lower
+       step loses to one logged earlier at a higher step.
+    2. A single output at that step wins without any API call. Ties are broken
+       by the latest LoggedModel ``creation_timestamp``, fetched with one
+       ``get_logged_model`` call per tied output.
+    3. Tied outputs whose lookup fails are skipped. Deleted models are
+       detected this way (the store reports them as not found), so they only
+       get skipped when their step is tied; nothing is looked up for a single
+       top-step output.
+    4. If every lookup fails, the last listed output at the highest step is
+       returned. Skips and this fallback are logged at debug level.
+    """
+    model_id = _model_id_from_outputs(run)
+    if model_id:
+        return model_id
+    try:
+        for key, val in run.data.tags.items():
             if key.startswith("mlflow.loggedModel"):
                 return val
     except Exception:
         pass
     return None
+
+
+def _model_id_from_outputs(run: Run) -> str | None:
+    """Return the most recent model ID from ``run.outputs.model_outputs``."""
+    outputs = getattr(run, "outputs", None)
+    model_outputs = [
+        o for o in (getattr(outputs, "model_outputs", None) or []) if getattr(o, "model_id", None)
+    ]
+    if not model_outputs:
+        return None
+
+    top_step = max(getattr(o, "step", 0) or 0 for o in model_outputs)
+    tied = [o for o in model_outputs if (getattr(o, "step", 0) or 0) == top_step]
+    if len(tied) == 1:
+        return tied[0].model_id
+
+    client = mlflow.tracking.MlflowClient()
+    best_id: str | None = None
+    best_created = -1
+    for output in tied:
+        try:
+            created = client.get_logged_model(output.model_id).creation_timestamp or 0
+        except Exception:
+            _logger.debug(
+                "Skipping logged model %s: lookup failed or model deleted",
+                output.model_id,
+                exc_info=True,
+            )
+            continue
+        if created > best_created:
+            best_id, best_created = output.model_id, created
+    if best_id is None:
+        _logger.debug(
+            "All logged model lookups failed for run %s; using last output at step %s",
+            getattr(getattr(run, "info", None), "run_id", "?"),
+            top_step,
+        )
+        return tied[-1].model_id
+    return best_id
