@@ -15,8 +15,10 @@ def init_hooks() -> int:
 
         uv run model-landscape-init-hooks
 
-    The hook itself is checked in at `.githooks/pre-commit` — this just
-    wires git to look there instead of the default `.git/hooks/`.
+    The pre-commit hook runs ruff. The pre-push hook runs the full check
+    only with MODEL_LANDSCAPE_CHECK_ON_PUSH=1. Set
+    MODEL_LANDSCAPE_CHECK_FROZEN=1 for mirror-friendly sync.
+    This wires git to `.githooks/` instead of `.git/hooks/`.
     """
     if not shutil.which("git"):
         print("git not found on PATH", file=sys.stderr)
