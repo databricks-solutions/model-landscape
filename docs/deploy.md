@@ -7,10 +7,11 @@ This is the step-by-step path to deploy Model Landscape into your own Databricks
 Model Landscape supports two modes:
 
 1. `warehouse_only`
-   Use this if you want the simplest path today.
+   Use this for serverless refresh, including serverless-only workspaces.
 
 2. `dev` or `prod`
-   Use this when you want the scheduled refresh workflow to keep a Lakebase projection current.
+   These targets retain classic Spark refresh compute and require a node type.
+   Use `prod` for an active hourly schedule; Lakebase projections remain optional.
 
 ## What you need before deploy
 
@@ -19,7 +20,7 @@ You need a workspace with:
 - Databricks CLI 1.28.0 or newer with auth already working
 - one SQL warehouse
 - privileges to create or run a Spark-capable Databricks workflow job
-- an approved Databricks node type for the shared refresh cluster
+- serverless compute for `warehouse_only`, or an approved node type for classic `dev` / `prod` refresh
 - privileges to deploy apps and workflows
 - privileges to write into a chosen Unity Catalog namespace for the control plane
 - optional privileges to create:
@@ -42,11 +43,14 @@ Use Databricks CLI **1.28.0 or newer**. The bundle uses inline app configuration
 
 - the SQL warehouse and refresh job bindings grant the app `CAN_USE` and
   `CAN_MANAGE_RUN`, respectively, and supply their IDs through `valueFrom`
-- catalog, schema, optional Lakebase settings, and Genie space ID come from bundle variables
+- catalog and schema come from bundle variables; the default app configuration
+  omits unused optional settings because empty inline values fail deployment validation
 - the CLI resolves those references and writes the deployed `app.yaml`; the checked-in
   template contains no workspace IDs
 - `bundle run control_plane` deploys the app source and starts the app
-- the shared Spark workflow handles each monitor's configured cadence
+- the shared Spark workflow handles each monitor's configured cadence; `warehouse_only`
+  uses serverless environment version 4 in `STANDARD` mode, while `dev` / `prod`
+  retain classic job clusters
 - `warehouse_only` and `dev` pause job schedules because they use development mode;
   invoke `bundle run refresh_control_plane` explicitly, or use `prod` for an active
   hourly schedule
@@ -94,7 +98,6 @@ For `warehouse_only`, Model Landscape expects:
 - `sql_warehouse_id`
 - `control_plane_catalog`
 - `control_plane_schema`
-- `refresh_node_type_id`
 
 There is no checked-in bundle default for `control_plane_catalog` or `control_plane_schema` anymore. Pass the real namespace for every workspace explicitly so the shared refresh job and the app point at the same control plane.
 
@@ -137,6 +140,7 @@ The Spark refresh workflow no longer depends on those caps for core metric gener
 
 For `dev` or `prod`, Model Landscape expects:
 
+- `refresh_node_type_id`
 - `sql_warehouse_id`
 - `control_plane_catalog`
 - `control_plane_schema`
@@ -176,8 +180,12 @@ databricks bundle validate \
 
 The local test suite now includes Spark-refresh regressions. Run it from an environment with the repo dev dependencies installed so `pyspark` is present; those Spark-specific tests still skip automatically when no local Java runtime is available.
 
-Because the shared refresh workflow now runs on a Spark job cluster, `refresh_node_type_id` is mandatory even for `warehouse_only`.
-The cluster now also defaults to `refresh_data_security_mode=USER_ISOLATION`, which is required for Unity Catalog access. Override it to `SINGLE_USER` only if your workspace policy requires that UC-capable access mode instead.
+`warehouse_only` runs refresh on serverless and does not require a node type.
+For `dev` / `prod`, set `refresh_node_type_id` for classic compute. Classic clusters
+default to `refresh_data_security_mode=USER_ISOLATION`; use `SINGLE_USER` only when
+your workspace policy requires it. Spark Connect refresh skips explicit DataFrame
+caching; classic refresh retains it. Serverless `STANDARD` suits the hourly batch
+schedule and can take several minutes to start.
 
 Lakebase-enabled:
 
@@ -234,7 +242,6 @@ run resolve the same configuration:
 
 ```bash
 export BUNDLE_VAR_sql_warehouse_id="<sql-warehouse-id>"
-export BUNDLE_VAR_refresh_node_type_id="<spark-node-type-id>"
 export BUNDLE_VAR_control_plane_catalog="<control-plane-catalog>"
 export BUNDLE_VAR_control_plane_schema="<control-plane-schema>"
 export BUNDLE_VAR_app_name="model-landscape-<your-suffix>"
@@ -248,9 +255,13 @@ databricks bundle deploy -t warehouse_only --profile <profile> &&
 databricks bundle run control_plane -t warehouse_only --profile <profile>
 ```
 
-For Lakebase reads, also set the existing database configuration before deploying:
+For classic refresh with Lakebase synchronization, also set the existing database
+configuration before deploying. Configure app-side Lakebase reads through the
+Workspace Setup fields, or add nonempty Lakebase environment entries to the app
+resource's `config.env`. Do not add empty optional entries:
 
 ```bash
+export BUNDLE_VAR_refresh_node_type_id="<spark-node-type-id>"
 export BUNDLE_VAR_lakebase_instance_name="<lakebase-instance-name>"
 export BUNDLE_VAR_lakebase_database_name="<lakebase-database-name>"
 export BUNDLE_VAR_lakebase_pguser="<lakebase-db-user>"
@@ -274,6 +285,7 @@ folder; use the same deployment identity for subsequent production updates:
 ```bash
 # Use a stable workspace-unique production name.
 export BUNDLE_VAR_app_name="model-landscape"
+export BUNDLE_VAR_refresh_node_type_id="<spark-node-type-id>"
 databricks bundle validate --strict -t prod --profile <profile>
 databricks bundle deploy -t prod --profile <profile> &&
 databricks bundle run control_plane -t prod --profile <profile>
@@ -284,7 +296,8 @@ Expected result:
 - the app starts with the selected warehouse and control-plane namespace
 - its refresh-job ID matches the bundle-managed workflow
 - the platform grants the app `CAN_USE` on the warehouse and `CAN_MANAGE_RUN` on the job
-- the refresh workflow uses Spark job compute; its hourly trigger runs in `prod`
+- the refresh workflow uses serverless Spark in `warehouse_only` and classic Spark
+  in `dev` / `prod`; its hourly trigger runs in `prod`
   and remains paused in development targets
 
 For Git or manual deployments, generate a configuration with literal values

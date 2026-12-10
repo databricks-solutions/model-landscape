@@ -17,6 +17,7 @@ from pyspark.sql.types import (
     StructField,
     StructType,
 )
+from pyspark.sql.utils import is_remote
 
 from model_landscape.analytics.drift import (
     EPSILON,
@@ -1432,7 +1433,10 @@ class SparkRefreshRepository(ControlPlaneRepository):
             )
             .filter(F.col("_model_landscape_profile_date").isNotNull())
         )
-        df = df.persist()
+        # Serverless uses Spark Connect, which does not support explicit caching.
+        cache_source = not is_remote()
+        if cache_source:
+            df = df.persist()
         try:
             numeric_bin_specs = (
                 self._build_performance_bin_specs(
@@ -1506,7 +1510,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 performance_bin_specs=numeric_bin_specs,
             )
         finally:
-            df.unpersist()
+            if cache_source:
+                df.unpersist()
 
     def _daily_quality_profile_df_from_rows(
         self,

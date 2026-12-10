@@ -39,7 +39,8 @@ variables:
     description: Databricks access mode for the shared Spark refresh job cluster (USER_ISOLATION or SINGLE_USER for Unity Catalog access)
     default: USER_ISOLATION
   refresh_node_type_id:
-    description: Existing Databricks node type for the shared Spark refresh job
+    description: Existing Databricks node type for classic refresh compute (dev/prod)
+    default: ""
   refresh_num_workers:
     default: 4
   refresh_timeout_seconds:
@@ -50,6 +51,46 @@ variables:
   genie_space_id:
     default: ""
 
+  use_lakebase_read_model:
+    default: "true"
+
+  refresh_compute:
+    description: Refresh compute configuration; warehouse_only uses serverless
+    type: complex
+    default:
+      job_cluster_key: refresh_compute
+      environment_key: ""
+      environments: []
+      job_clusters:
+        - job_cluster_key: refresh_compute
+          new_cluster:
+            spark_version: ${var.refresh_spark_version}
+            data_security_mode: ${var.refresh_data_security_mode}
+            node_type_id: ${var.refresh_node_type_id}
+            num_workers: ${var.refresh_num_workers}
+      libraries:
+        - whl: ./dist/*.whl
+        - pypi:
+            package: dash>=3.0,<4.0
+        - pypi:
+            package: dash-bootstrap-components>=2.0,<3.0
+        - pypi:
+            package: databricks-sdk>=0.81,<1.0
+        - pypi:
+            package: databricks-sql-connector>=3.0,<4.0
+        - pypi:
+            package: mlflow-skinny>=2.20
+        - pypi:
+            package: numpy>=1.26
+        - pypi:
+            package: pandas>=2.2
+        - pypi:
+            package: plotly>=5.24
+        - pypi:
+            package: psycopg[binary]>=3.2,<4.0
+        - pypi:
+            package: scikit-learn>=1.5
+
 targets:
   dev:
     mode: development
@@ -58,6 +99,19 @@ targets:
   warehouse_only:
     mode: development
     default: true
+    variables:
+      use_lakebase_read_model: "false"
+      refresh_compute:
+        job_cluster_key: ""
+        environment_key: refresh_serverless
+        job_clusters: []
+        libraries: []
+        environments:
+          - environment_key: refresh_serverless
+            spec:
+              environment_version: "4"
+              dependencies:
+                - ./dist/*.whl
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
   prod:

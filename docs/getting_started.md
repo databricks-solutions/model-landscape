@@ -11,7 +11,6 @@ workspace, end-to-end.
 
 - A Databricks workspace with Unity Catalog and Serverless compute enabled.
 - A running SQL warehouse (you'll pass its ID below).
-- An approved Spark node type for the refresh job cluster.
 - UC privileges to `CREATE CATALOG` and `CREATE SCHEMA`, or pre-created
   control-plane namespace with `MODIFY` grants.
 - Databricks CLI 1.28.0 or newer, authenticated against the workspace.
@@ -27,7 +26,6 @@ cd model-landscape
 
 # Keep these variables in the same shell for every bundle command below.
 export BUNDLE_VAR_sql_warehouse_id="<your-warehouse-id>"
-export BUNDLE_VAR_refresh_node_type_id="<your-node-type>"
 export BUNDLE_VAR_control_plane_catalog="<catalog>"
 export BUNDLE_VAR_control_plane_schema="model_landscape_control_plane"
 # Choose a workspace-unique name of at most 30 lowercase letters, digits, or hyphens.
@@ -52,8 +50,9 @@ writes the runtime configuration, injecting the catalog and schema from your
 variables and the warehouse and refresh-job IDs from resource bindings. No
 manual workspace source path or edits to `app.yaml` are necessary.
 
-The `warehouse_only` and `dev` targets use development mode, which pauses job
-schedules. Run the scheduler explicitly while testing:
+The default `warehouse_only` target uses serverless environment version 4 for
+refresh; it requires no classic cluster or node type. The `warehouse_only` and
+`dev` targets pause job schedules. Run the scheduler explicitly while testing:
 
 ```bash
 databricks bundle run refresh_control_plane -t warehouse_only --profile <profile>

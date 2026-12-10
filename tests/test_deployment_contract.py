@@ -4,24 +4,37 @@ from pathlib import Path
 
 import tomllib
 import yaml
+from packaging.requirements import Requirement
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_jobs_bundle_uses_spark_cluster_libraries() -> None:
-    text = (REPO_ROOT / "resources" / "jobs.yml").read_text()
+def test_refresh_compute_preserves_classic_and_supports_serverless() -> None:
+    bundle = yaml.safe_load((REPO_ROOT / "databricks.yml").read_text())
+    job = yaml.safe_load((REPO_ROOT / "resources/jobs.yml").read_text())["resources"]["jobs"][
+        "refresh_control_plane"
+    ]
+    classic = bundle["variables"]["refresh_compute"]["default"]
+    serverless = bundle["targets"]["warehouse_only"]["variables"]["refresh_compute"]
 
-    assert "job_clusters:" in text
-    assert "new_cluster:" in text
-    assert "libraries:" in text
-    assert "../dist/*.whl" in text
-    assert "${var.lakebase_instance_name}" in text
-    assert "${var.lakebase_database_name}" in text
-    assert "${var.lakebase_pguser}" in text
-    assert "dash>=3.0,<4.0" in text
-    assert "dash-bootstrap-components>=2.0,<3.0" in text
-    assert "mlflow-skinny>=2.20" in text
-    assert "mlflow-skinny>=2.20,<3.0" not in text
+    assert (
+        classic["job_clusters"][0]["new_cluster"]["node_type_id"] == "${var.refresh_node_type_id}"
+    )
+    assert classic["job_cluster_key"] == "refresh_compute"
+    assert classic["environments"] == []
+    assert classic["libraries"][0]["whl"] == "./dist/*.whl"
+    assert serverless["job_clusters"] == []
+    assert serverless["job_cluster_key"] == ""
+    assert serverless["libraries"] == []
+    environment = serverless["environments"][0]
+    assert serverless["environment_key"] == environment["environment_key"]
+    assert environment["spec"] == {"environment_version": "4", "dependencies": ["./dist/*.whl"]}
+    assert job["tasks"][0]["libraries"] == "${var.refresh_compute.libraries}"
+    assert job["tasks"][0]["environment_key"] == "${var.refresh_compute.environment_key}"
+    assert job["job_clusters"] == "${var.refresh_compute.job_clusters}"
+    assert job["environments"] == "${var.refresh_compute.environments}"
+    assert job["performance_target"] == "STANDARD"
+    assert bundle["targets"]["warehouse_only"]["variables"]["use_lakebase_read_model"] == "false"
 
 
 def test_bundle_builds_app_and_mlflow_lens_wheels() -> None:
@@ -52,8 +65,7 @@ def test_bundle_app_injects_resources_and_workspace_configuration() -> None:
     assert env["CONTROL_PLANE_CATALOG"]["value"] == "${var.control_plane_catalog}"
     assert env["CONTROL_PLANE_SCHEMA"]["value"] == "${var.control_plane_schema}"
     assert env["REFRESH_JOB_NAME"]["value"] == "${resources.jobs.refresh_control_plane.name}"
-    assert env["LAKEBASE_INSTANCE_NAME"]["value"] == "${var.lakebase_instance_name}"
-    assert env["LAKEBASE_DATABASE_NAME"]["value"] == "${var.lakebase_database_name}"
+    assert all(entry.get("value") or entry.get("value_from") for entry in env.values())
     assert "PYTHONPATH" not in env
     assert app["config"]["command"] == ["python", "-m", "model_landscape.app"]
     assert (REPO_ROOT / "resources" / app["source_code_path"]).resolve() == REPO_ROOT
@@ -114,7 +126,9 @@ def test_project_dev_dependencies_include_local_spark_support() -> None:
 
     dev_dependencies = payload["project"]["optional-dependencies"]["dev"]
 
-    assert "pyspark>=3.5,<4.0" in dev_dependencies
+    spark = next(Requirement(dep) for dep in dev_dependencies if Requirement(dep).name == "pyspark")
+    assert "3.5" in spark.specifier  # Classic DBR 15.4.
+    assert "4.0" in spark.specifier  # Serverless Spark Connect.
 
 
 def test_project_docs_dependencies_are_declared_and_used_by_ci() -> None:

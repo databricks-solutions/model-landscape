@@ -5,13 +5,9 @@ resources:
       max_concurrent_runs: 1
       queue:
         enabled: true
-      job_clusters:
-        - job_cluster_key: refresh_compute
-          new_cluster:
-            spark_version: ${var.refresh_spark_version}
-            data_security_mode: ${var.refresh_data_security_mode}
-            node_type_id: ${var.refresh_node_type_id}
-            num_workers: ${var.refresh_num_workers}
+      job_clusters: ${var.refresh_compute.job_clusters}
+      environments: ${var.refresh_compute.environments}
+      performance_target: STANDARD
       parameters:
         - name: warehouse_id
           default: ${var.sql_warehouse_id}
@@ -24,7 +20,7 @@ resources:
         - name: model_key
           default: ""
         - name: use_lakebase_read_model
-          default: "true"
+          default: ${var.use_lakebase_read_model}
         - name: lakebase_instance_name
           default: ${var.lakebase_instance_name}
         - name: lakebase_database_name
@@ -58,29 +54,9 @@ resources:
               lakebase-pguser: "{{job.parameters.lakebase_pguser}}"
               lakebase-sslmode: "{{job.parameters.lakebase_sslmode}}"
               lakebase-schema: "{{job.parameters.lakebase_schema}}"
-          job_cluster_key: refresh_compute
-          libraries:
-            - whl: ../dist/*.whl
-            - pypi:
-                package: dash>=3.0,<4.0
-            - pypi:
-                package: dash-bootstrap-components>=2.0,<3.0
-            - pypi:
-                package: databricks-sdk>=0.81,<1.0
-            - pypi:
-                package: databricks-sql-connector>=3.0,<4.0
-            - pypi:
-                package: mlflow-skinny>=2.20
-            - pypi:
-                package: numpy>=1.26
-            - pypi:
-                package: pandas>=2.2
-            - pypi:
-                package: plotly>=5.24
-            - pypi:
-                package: psycopg[binary]>=3.2,<4.0
-            - pypi:
-                package: scikit-learn>=1.5
+          job_cluster_key: ${var.refresh_compute.job_cluster_key}
+          environment_key: ${var.refresh_compute.environment_key}
+          libraries: ${var.refresh_compute.libraries}
           max_retries: 2
           min_retry_interval_millis: 60000
           timeout_seconds: ${var.refresh_timeout_seconds}

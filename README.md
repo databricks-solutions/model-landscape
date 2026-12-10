@@ -58,7 +58,6 @@ cd model-landscape
 
 # Keep these variables in the same shell for deploy and bundle run.
 export BUNDLE_VAR_sql_warehouse_id="<id>"
-export BUNDLE_VAR_refresh_node_type_id="<node-type>"
 export BUNDLE_VAR_control_plane_catalog="<catalog>"
 export BUNDLE_VAR_control_plane_schema="model_landscape_control_plane"
 # Choose a workspace-unique name, at most 30 lowercase letters, digits, or hyphens.
@@ -69,6 +68,7 @@ databricks bundle run control_plane -t warehouse_only --profile <profile>
 databricks bundle run tutorial_mlops -t warehouse_only --profile <profile>
 ```
 
+The default `warehouse_only` target uses serverless refresh compute.
 The `warehouse_only` and `dev` targets pause scheduled jobs. Trigger a refresh
 with `databricks bundle run refresh_control_plane -t warehouse_only --profile <profile>`;
 use `prod` for an active hourly schedule. The bundle injects the warehouse,
