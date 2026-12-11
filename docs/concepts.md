@@ -128,8 +128,8 @@ The shape of `data` is type-specific:
 - **`feature_importance`** — `[ { "feature": str, "importance": float }, ... ]` (sorted desc)
 - **`residuals`** — `{ "test": [{y_pred, residual}, ...], "train": [...], "r2": float }`
 
-…and so on. The mkdocstrings-generated [API pages](api/index.md) document
-each panel's exact return data.
+…and so on. The [API reference](api.md) lists each panel function's signature
+and arguments.
 
 ## Tags
 

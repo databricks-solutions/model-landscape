@@ -32,7 +32,7 @@ from the repository root. MLflow 3-only LoggedModel tests skip on 2.x.
 Verify installed versions before using `--no-deps` on another Serverless or DBR ML
 environment. The package metadata keeps floor-only bounds for managed runtimes;
 the test matrix covers MLflow 2.x and 3.x, and does not certify future majors.
-See the [runtime support guide](https://databricks-solutions.github.io/model-landscape/getting_started.html#supported-mlflow-and-runtime-environments)
+See the [runtime support guide](../docs/getting_started.md#supported-mlflow-and-runtime-environments)
 for SDK requirements and the separate app refresh environment versions.
 
 ## Install

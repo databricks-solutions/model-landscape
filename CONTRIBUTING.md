@@ -19,12 +19,10 @@ scripts/check.sh
 scripts/check.sh --frozen
 ```
 
-The script syncs all workspace packages with dev and docs extras, checks ruff
+The script syncs all workspace packages with the dev extra, checks ruff
 lint and formatting, checks the SDK and app MLflow integration on the declared
 floors and latest MLflow 2.x/3.x in isolated environments, runs root and SDK pytest
-separately, generates the gallery,
-and builds MkDocs with strict validation in a temporary copy, leaving gallery
-sources and the working tree unchanged. Default `--locked` sync verifies the
+separately, and checks that `docs/api.md` matches the SDK docstrings. Default `--locked` sync verifies the
 lock; `--frozen` uses it without registry revalidation. Neither mode updates the
 lockfile. Failed steps stop the script and print a failure summary.
 

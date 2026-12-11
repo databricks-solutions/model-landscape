@@ -1,34 +1,22 @@
 <p align="center">
-  <a href="https://github.com/databricks-solutions/model-landscape">
-    <img src="docs/model-landscape-logo.svg" width="220" height="220" alt="Model Landscape logo" />
-  </a>
+  <img src="docs/model-landscape-logo.svg" width="180" height="180" alt="Model Landscape logo" />
 </p>
 
-<p align="center">
-  <b>Databricks-native model observability — catch drift before it costs you.</b>
-</p>
+# Model Landscape
 
-<div align="center">
+[![Databricks](https://img.shields.io/badge/Databricks-App-FF3621?style=for-the-badge&logo=databricks)](https://docs.databricks.com/en/dev-tools/databricks-apps/index.html)
+[![Unity Catalog](https://img.shields.io/badge/Unity_Catalog-Inference_Tables-00A1C9?style=for-the-badge)](https://docs.databricks.com/en/data-governance/unity-catalog/index.html)
+[![Serverless](https://img.shields.io/badge/Serverless-Refresh-00C851?style=for-the-badge)](https://docs.databricks.com/en/compute/serverless.html)
+[![MLflow](https://img.shields.io/badge/MLflow-2.x_%7C_3.x-0194E2?style=for-the-badge&logo=mlflow&logoColor=white)](https://mlflow.org)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org)
 
-![Databricks](https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white)
-![MLflow](https://img.shields.io/badge/MLflow-0194E2?logo=mlflow&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
-![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white)
-![Dash](https://img.shields.io/badge/Dash-008DE4?logo=plotly&logoColor=white)
-![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white)
-[![Docs](https://img.shields.io/badge/docs-databricks--solutions.github.io-FF3621)](https://databricks-solutions.github.io/model-landscape/)
+Databricks-native model observability: catch drift before it costs you. This
+repository ships two separate tools, and each one installs and runs on its own:
 
-</div>
-
----
-
-This repository ships two separate tools. Each one installs and runs on its
-own:
-
-- **Model Landscape** (`model_landscape`) — a Databricks App that monitors
+- **Model Landscape** (`model_landscape`) is a Databricks App that monitors
   Unity Catalog inference tables for drift, performance degradation,
   data-quality regressions, and incidents. Data never leaves the workspace.
-- **mlflow-lens** (`mlflow_lens`) — a small SDK that enriches MLflow training
+- **mlflow-lens** (`mlflow_lens`) is a small SDK that enriches MLflow training
   runs with interactive Plotly panels (classification, regression, model
   selection), training-time drift, structured summaries, and workspace
   context.
@@ -38,26 +26,23 @@ registered model during setup, the app reads the matching run's `lens.*` tags
 and lists which mlflow-lens artifacts that run has. It does not render SDK
 panels.
 
-## Docs
+## Choose your path
 
-The full documentation site is the canonical source — install guide,
-architecture, SDK reference, panel gallery, and the intro deck all live
-there:
+| You want to | Start here |
+|---|---|
+| Deploy the app and monitor an inference table | [Get started](docs/getting_started.md), then [Deploy to a workspace](docs/deploy.md) |
+| Install into an app you already manage | [Deploy into an existing app](docs/existing_app.md) |
+| Log panels from a training notebook | [SDK quickstart](#sdk-quickstart), [panel gallery](docs/gallery.md), [API reference](docs/api.md) |
+| Understand how the pieces fit | [Product architecture](docs/product_architecture.md), [app architecture](docs/architecture.md), [SDK concepts](docs/concepts.md) |
+| Walk through the whole flow | [End-to-end tutorial](tutorial/README.md) |
 
-→ **https://databricks-solutions.github.io/model-landscape/**
-
-Run it locally:
-
-```bash
-uv sync --extra docs
-uv run --extra docs python docs/_build_gallery.py
-uv run --extra docs mkdocs serve
-```
+All guides are listed in [docs/README.md](docs/README.md). Release notes are in
+the [changelog](docs/changelog.md).
 
 ## App quickstart
 
-`databricks bundle deploy` rebuilds the wheel automatically — no manual
-`uv build` needed. Use Databricks CLI 1.28.0 or newer.
+`databricks bundle deploy` builds the wheels itself, so there is no manual
+`uv build` step. Use Databricks CLI 1.28.0 or newer.
 
 ```bash
 git clone https://github.com/databricks-solutions/model-landscape.git
@@ -81,7 +66,7 @@ with `databricks bundle run refresh_control_plane -t warehouse_only --profile <p
 use `prod` for an active hourly schedule. The bundle injects the warehouse,
 control-plane namespace, and refresh-job ID into the app.
 
-Full first-time-setup guide: [Get started](https://databricks-solutions.github.io/model-landscape/getting_started.html).
+Full first-time setup: [Get started](docs/getting_started.md).
 
 ## SDK quickstart
 
@@ -99,26 +84,44 @@ with mlflow.start_run():
 ```
 
 Each panel logs `lens/panels/<type>.json` and an interactive `<type>.html` to
-the run. See the [mlflow-lens README](mlflow-lens/README.md) for install
-options, supported frameworks, and the full module list.
+the run.
+
+<p align="center">
+  <img src="docs/gallery/roc_auc.png" width="48%" alt="ROC / AUC panel" />
+  <img src="docs/gallery/discrimination_threshold.png" width="48%" alt="Discrimination threshold panel" />
+</p>
+
+See the [panel gallery](docs/gallery.md) for all 13 panels and the
+[mlflow-lens README](mlflow-lens/README.md) for install options and supported
+frameworks.
+
+## What's included
+
+| Component | What it provides |
+|---|---|
+| Model Landscape app | Dash app on Databricks Apps for monitor onboarding, drift, per-bin performance, data quality, and incidents across a fleet of models. See [architecture](docs/architecture.md) |
+| Refresh job | Scheduled or on-demand job that computes daily profiles, drift, and performance from inference tables into the control-plane schema. Serverless by default, classic Spark optional. See [deploy](docs/deploy.md) |
+| Control plane | Delta tables in one Unity Catalog schema, with an optional Lakebase read model for fast UI reads |
+| mlflow-lens SDK | Panel quick functions, training-run drift, run summaries, and workspace context tags. See [concepts](docs/concepts.md) |
+| Tutorial | Two notebooks: train and ship a model, then observe drift and recover. See [tutorial](tutorial/README.md) |
+| Intro deck | [`docs/intro-deck.html`](docs/intro-deck.html), a self-contained slide deck. Download it and open it in a browser |
 
 ## Local development
 
 ```bash
-uv sync --extra dev                       # install workspace + dev deps
+uv sync --all-packages --extra dev        # install workspace + dev deps
 uv run model-landscape-init-hooks         # one-time: wire .githooks/pre-commit
-uv run --extra dev pytest -q tests        # run app tests
-uv run --package mlflow-lens --extra dev pytest -q mlflow-lens/tests  # run SDK tests
-uv run --extra docs mkdocs build --strict # build docs
-uv build --wheel --out-dir dist           # build app wheel
-uv build --wheel --out-dir dist mlflow-lens  # build SDK wheel
+scripts/check.sh                          # lint, format, tests, docs checks
 uv run python -m model_landscape.app      # run app locally
 ```
 
-`model-landscape-init-hooks` points git at `.githooks/`, where the
-checked-in pre-commit hook runs `ruff check` and `ruff format --check`
-on staged Python files before each commit. Run it once per fresh clone.
+`model-landscape-init-hooks` points git at `.githooks/`, where the checked-in
+pre-commit hook runs `ruff check` and `ruff format --check` on staged Python
+files. Docs are plain Markdown; see [DEVELOPMENT.md](DEVELOPMENT.md#documentation)
+for the generated API and gallery pages, and [CONTRIBUTING.md](CONTRIBUTING.md)
+for the full check list.
 
 ## License
 
-See [LICENSE.md](LICENSE.md). Third-party notices in [NOTICE.txt](NOTICE.txt).
+See [LICENSE.md](LICENSE.md). Third-party notices are in [NOTICE.txt](NOTICE.txt).
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
