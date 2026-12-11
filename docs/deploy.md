@@ -208,7 +208,7 @@ Expected result:
 
 - tests pass
 - bundle validation succeeds
-- the wheel build succeeds and the bundle can resolve `../dist/*.whl` plus the Spark job-cluster libraries for the shared refresh workflow
+- the wheel build succeeds and `dist/` holds exactly one `model_landscape-*.whl` and one `mlflow_lens-*.whl` (the build clears stale wheels first)
 
 If local bundle validation fails with a repo-local `.databricks/bundle` permission error, fix or remove that local bundle directory and rerun. That is a workstation ownership issue, not a Model Landscape bundle contract issue.
 

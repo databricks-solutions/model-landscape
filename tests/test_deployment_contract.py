@@ -22,13 +22,16 @@ def test_refresh_compute_preserves_classic_and_supports_serverless() -> None:
     )
     assert classic["job_cluster_key"] == "refresh_compute"
     assert classic["environments"] == []
-    assert classic["libraries"][0]["whl"] == "./dist/*.whl"
+    assert classic["libraries"] == [{"whl": "./dist/model_landscape-*.whl"}]
     assert serverless["job_clusters"] == []
     assert serverless["job_cluster_key"] == ""
     assert serverless["libraries"] == []
     environment = serverless["environments"][0]
     assert serverless["environment_key"] == environment["environment_key"]
-    assert environment["spec"] == {"environment_version": "4", "dependencies": ["./dist/*.whl"]}
+    assert environment["spec"] == {
+        "environment_version": "4",
+        "dependencies": ["./dist/model_landscape-*.whl"],
+    }
     assert job["tasks"][0]["libraries"] == "${var.refresh_compute.libraries}"
     assert job["tasks"][0]["environment_key"] == "${var.refresh_compute.environment_key}"
     assert job["job_clusters"] == "${var.refresh_compute.job_clusters}"
@@ -37,12 +40,72 @@ def test_refresh_compute_preserves_classic_and_supports_serverless() -> None:
     assert bundle["targets"]["warehouse_only"]["variables"]["use_lakebase_read_model"] == "false"
 
 
-def test_bundle_builds_app_and_mlflow_lens_wheels() -> None:
-    text = (REPO_ROOT / "databricks.yml").read_text()
+def test_bundle_builds_both_wheels_into_a_clean_dist() -> None:
+    build = yaml.safe_load((REPO_ROOT / "databricks.yml").read_text())["artifacts"]["default"][
+        "build"
+    ]
 
-    assert "uv build --wheel --out-dir dist\n" in text
-    assert "uv build --wheel --out-dir dist mlflow-lens" in text
-    assert "../dist/*.whl" in (REPO_ROOT / "resources" / "tutorial.yml").read_text()
+    assert build.splitlines() == [
+        "rm -rf dist",
+        "uv build --all-packages --wheel --out-dir dist",
+    ]
+
+
+def _wheel_dependency_names() -> set[str]:
+    names: set[str] = set()
+    for pyproject in (REPO_ROOT / "pyproject.toml", REPO_ROOT / "mlflow-lens/pyproject.toml"):
+        project = tomllib.loads(pyproject.read_text())["project"]
+        names |= {Requirement(dep).name.lower() for dep in project["dependencies"]}
+    return names
+
+
+def _bundle_library_specs() -> list[str]:
+    bundle = yaml.safe_load((REPO_ROOT / "databricks.yml").read_text())
+    tutorial = yaml.safe_load((REPO_ROOT / "resources/tutorial.yml").read_text())
+    specs: list[str] = []
+    classic = bundle["variables"]["refresh_compute"]["default"]
+    for library in classic["libraries"]:
+        if "whl" in library:
+            specs.append(library["whl"])
+        if "pypi" in library:
+            specs.append(library["pypi"]["package"])
+    for env in bundle["targets"]["warehouse_only"]["variables"]["refresh_compute"]["environments"]:
+        specs.extend(env["spec"]["dependencies"])
+    for env in tutorial["resources"]["jobs"]["tutorial_mlops"]["environments"]:
+        specs.extend(env["spec"]["dependencies"])
+    return specs
+
+
+def test_bundle_wheel_paths_are_per_package() -> None:
+    wheels = [spec for spec in _bundle_library_specs() if spec.endswith(".whl")]
+
+    assert wheels
+    for wheel in wheels:
+        name = Path(wheel).name
+        assert name in {"model_landscape-*.whl", "mlflow_lens-*.whl"}, wheel
+
+
+def test_bundle_does_not_repin_wheel_dependencies() -> None:
+    """Pins already declared by a wheel must come from its metadata, not the bundle."""
+    repinned = {
+        Requirement(spec).name.lower()
+        for spec in _bundle_library_specs()
+        if not spec.endswith(".whl")
+    } & _wheel_dependency_names()
+
+    assert repinned == set()
+
+
+def test_tutorial_environments_match_refresh_serverless_version() -> None:
+    bundle = yaml.safe_load((REPO_ROOT / "databricks.yml").read_text())
+    tutorial = yaml.safe_load((REPO_ROOT / "resources/tutorial.yml").read_text())
+    expected = bundle["targets"]["warehouse_only"]["variables"]["refresh_compute"]["environments"][
+        0
+    ]["spec"]["environment_version"]
+
+    for env in tutorial["resources"]["jobs"]["tutorial_mlops"]["environments"]:
+        assert "client" not in env["spec"]
+        assert env["spec"]["environment_version"] == expected
 
 
 def test_bundle_app_injects_resources_and_workspace_configuration() -> None:
