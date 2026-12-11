@@ -20,11 +20,28 @@ scripts/check.sh --frozen
 ```
 
 The script syncs all workspace packages with dev and docs extras, checks ruff
-lint and formatting, runs root and SDK pytest separately, generates the gallery,
+lint and formatting, checks the SDK and app MLflow integration on the declared
+floors and latest MLflow 2.x/3.x in isolated environments, runs root and SDK pytest
+separately, generates the gallery,
 and builds MkDocs with strict validation in a temporary copy, leaving gallery
 sources and the working tree unchanged. Default `--locked` sync verifies the
 lock; `--frozen` uses it without registry revalidation. Neither mode updates the
 lockfile. Failed steps stop the script and print a failure summary.
+
+Run the MLflow matrix independently (also useful while unrelated root tests fail):
+
+```bash
+uv run --frozen --extra dev python scripts/check_mlflow.py
+# Single leg:
+uv run --frozen --extra dev python scripts/check_mlflow.py --leg mlflow3
+```
+
+The matrix prints actual dependency versions and runs every leg even if one
+fails. It checks all SDK tests and the app's MLflow discovery/artifact tests;
+it does not run Spark tests. Each leg resolves dependencies from the configured
+package index without editing `uv.lock` or the project's virtual environment.
+`--frozen` on the outer command protects the project lock; the isolated matrix
+intentionally resolves the latest release within each supported major.
 
 Install hooks once per clone with `uv run model-landscape-init-hooks`.
 The installer sets `core.hooksPath` to `.githooks`, which may bypass a

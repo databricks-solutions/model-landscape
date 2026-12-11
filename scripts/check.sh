@@ -37,6 +37,7 @@ run() {
 run "Dependency sync ($mode)" uv sync --all-packages --extra dev --extra docs "$mode"
 run "Ruff lint" uv run --no-sync ruff check .
 run "Ruff format" uv run --no-sync ruff format --check .
+run "MLflow compatibility (floor, latest 2.x, latest 3.x)" uv run --no-sync python scripts/check_mlflow.py
 run "Root pytest (tests/)" uv run --no-sync python -m pytest tests -v --tb=short
 run "SDK pytest (mlflow-lens/tests/)" uv run --no-sync python -m pytest -c mlflow-lens/pyproject.toml mlflow-lens/tests -v --tb=short
 # Keep generated gallery files and the built site outside the working tree.

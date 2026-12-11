@@ -119,6 +119,39 @@ pip install "https://github.com/databricks-solutions/model-landscape/releases/do
 SDK release tags remain prefixed as `mlflow-lens-vX.Y.Z`; the app package and
 docs use the Model Landscape product name.
 
+### Supported MLflow and runtime environments
+
+The SDK supports MLflow 2.20 and the MLflow 3.x APIs. The compatibility check
+runs the full SDK suite plus app discovery/artifact integration tests against
+three independently resolved environments:
+
+| Check | MLflow | SQL connector |
+| --- | --- | --- |
+| Declared floors | 2.20.0 | 3.7.5 |
+| Latest 2.x | `>=2.20,<3` | `>=3.7.5,<4` |
+| Latest 3.x | `>=3,<4` | `>=4,<5` |
+
+Run `uv run --frozen --extra dev python scripts/check_mlflow.py` to execute the
+matrix, or add `--leg floor`, `--leg mlflow2`, or `--leg mlflow3` for one check.
+The script prints resolved versions, uses disposable environments, and preserves
+`uv.lock` and the development environment. It requires access to your configured
+package index. `scripts/check.sh` includes the matrix before the root suite.
+GitHub Actions remains disabled pending approval; PRs must include local results.
+
+The SDK metadata keeps floor-only bounds to avoid forcing managed runtimes to
+downgrade. Those bounds do not certify future MLflow majors; the compatibility
+matrix covers 2.x and 3.x. Only the MLflow 3 checks exercise LoggedModel outputs;
+the corresponding tests skip on MLflow 2.
+
+For Databricks, check the environment's installed dependencies before using
+`--no-deps`: Python >=3.10, MLflow >=2.20, NumPy >=1.26, pandas >=2.2,
+Plotly >=5.24, and scikit-learn >=1.5. Serverless environment version 4 supports
+the app's refresh workflow; the Serverless version 5 ML base environment is an
+SDK installation target. Classic refresh defaults to DBR 15.4; DBR ML and other
+SDK environments need the dependency versions above. A runtime label alone does
+not guarantee compatibility. Local matrix results do not replace workspace
+validation of Spark behavior or visual checks in the browser.
+
 ### Log your first panel
 
 ```python

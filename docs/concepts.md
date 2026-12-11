@@ -26,7 +26,7 @@ it.
    `schema_version`. Tags use a `lens.` prefix. Unknown fields are
    preserved, not dropped.
 7. **MLflow 3 native.** First-class LoggedModel support; requires
-   `mlflow>=2.10`; never depends on removed APIs.
+   `mlflow-skinny>=2.20`, with compatibility checks for MLflow 2.x and 3.x.
 
 ## What mlflow-lens is *not*
 
