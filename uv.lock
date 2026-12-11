@@ -1804,7 +1804,7 @@ requires-dist = [
     { name = "dash", specifier = ">=3.0,<5.0" },
     { name = "dash-bootstrap-components", specifier = ">=2.0,<3.0" },
     { name = "databricks-sdk", specifier = ">=0.81,<1.0" },
-    { name = "databricks-sql-connector", extras = ["pyarrow"], specifier = ">=3.0,<5.0" },
+    { name = "databricks-sql-connector", extras = ["pyarrow"], specifier = ">=3.7.5,<5.0" },
     { name = "lightgbm", marker = "extra == 'dev'", specifier = ">=4.0,<5.0" },
     { name = "mkdocs-include-markdown-plugin", marker = "extra == 'docs'", specifier = ">=6.0" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.5" },

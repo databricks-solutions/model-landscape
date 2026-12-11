@@ -25,8 +25,15 @@ downgrading anything the runtime already provides:
 Because every runtime dependency is already present in env v5, installing with
 `--no-deps` (see below) is the recommended path there — pip then adds only
 `mlflow-lens` itself and leaves the runtime's MLflow 3.x stack untouched. The
-package also remains compatible with older environments (e.g. env v4 /
-MLflow 2.x) down to the floors above.
+compatibility check tests MLflow 2.20.0, latest 2.x, and latest 3.x in isolated
+environments. Run `uv run --frozen --extra dev python scripts/check_mlflow.py`
+from the repository root. MLflow 3-only LoggedModel tests skip on 2.x.
+
+Verify installed versions before using `--no-deps` on another Serverless or DBR ML
+environment. The package metadata keeps floor-only bounds for managed runtimes;
+the test matrix covers MLflow 2.x and 3.x, and does not certify future majors.
+See the [runtime support guide](https://databricks-solutions.github.io/model-landscape/getting_started.html#supported-mlflow-and-runtime-environments)
+for SDK requirements and the separate app refresh environment versions.
 
 ## Install
 
