@@ -23,5 +23,5 @@ if ! uv run --frozen --quiet --extra dev ruff --version >/dev/null 2>&1; then
     exit 1
 fi
 
-echo "$staged_py" | xargs uv run --frozen --quiet --extra dev ruff check --fix --exit-non-zero-on-fix
-echo "$staged_py" | xargs uv run --frozen --quiet --extra dev ruff format --check
+echo "$staged_py" | xargs uv run --frozen --quiet --extra dev ruff check --force-exclude --fix --exit-non-zero-on-fix
+echo "$staged_py" | xargs uv run --frozen --quiet --extra dev ruff format --force-exclude --check
