@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mlflow-lens"
 dynamic = ["version"]
-description = "MLflow enrichment SDK: structured run summaries, training-time drift, cost attribution, and confusion/ROC/feature-importance panels"
+description = "MLflow enrichment SDK: structured run summaries, training-time drift, compute-context tags, and confusion/ROC/feature-importance panels"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE.md" }

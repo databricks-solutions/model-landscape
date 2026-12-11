@@ -15,8 +15,8 @@ use_directory_urls: false
 
 theme:
   name: material
-  logo: model-lens-logo.svg
-  favicon: model-lens-logo.svg
+  logo: model-landscape-logo.svg
+  favicon: model-landscape-logo.svg
   features:
     - navigation.tabs
     - navigation.tabs.sticky

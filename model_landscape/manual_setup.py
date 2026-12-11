@@ -41,7 +41,6 @@ class ManualAppSettings:
     lakebase_instance_name: str = ""
     lakebase_database_name: str = ""
     lakebase_schema: str = "model_landscape_ui"
-    genie_space_id: str = ""
 
     def resolved_refresh_job_name(self) -> str:
         if self.refresh_job_id.strip():
@@ -104,8 +103,6 @@ def build_manual_app_yaml(settings: ManualAppSettings) -> str:
         f"    value: {_yaml_string(settings.bootstrap_refresh_job_id.strip())}",
         "  - name: BOOTSTRAP_REFRESH_JOB_NAME",
         f"    value: {_yaml_string(settings.bootstrap_refresh_job_name.strip())}",
-        "  - name: GENIE_SPACE_ID",
-        f"    value: {_yaml_string(settings.genie_space_id)}",
     ]
     return "\n".join(lines) + "\n"
 

@@ -1607,7 +1607,7 @@ def _review_summary(
             or (mlflow_experiment_name or "").strip()
             or "Not linked",
         ),
-        ("MLflow Lens Artifacts", mlflow_lens_text) if mlflow_lens_text else None,
+        ("mlflow-lens artifacts", mlflow_lens_text) if mlflow_lens_text else None,
         (
             "Lakebase Session",
             f"{(lakebase_instance_name or '').strip()} / {(lakebase_database_name or '').strip()}"

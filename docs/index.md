@@ -6,27 +6,28 @@ hide:
 
 # Catch model drift before it costs you.
 
-**Model Landscape** is a Databricks-native observability stack for production
-ML. It's two things that work together:
+**Model Landscape** is a Databricks App for production ML observability. This
+repository also ships **mlflow-lens**, a separate training-time SDK. Each tool
+installs and runs on its own:
 
-- **mlflow-lens** — a small SDK that enriches your MLflow runs with
-  interactive Plotly panels, structured summaries, training-time drift, and
-  workspace context. One line per panel, two artifacts per panel
-  (`lens/panels/<type>.json` for the app to read, `<type>.html` for you to
-  click in the MLflow UI).
-- **The warehouse app** — a Databricks App that monitors Unity Catalog
-  inference tables for drift, performance degradation, data-quality issues,
-  and incidents. The data never leaves your workspace.
+- **Model Landscape (the app)** monitors Unity Catalog inference tables for
+  drift, performance degradation, data-quality issues, and incidents. The data
+  never leaves your workspace.
+- **mlflow-lens (the SDK)** enriches your MLflow runs with interactive Plotly
+  panels, structured summaries, training-time drift, and workspace context.
+  One line per panel, two artifacts per panel (`lens/panels/<type>.json` and an
+  interactive `<type>.html` you can open in the MLflow UI).
 
-Together they answer the question every ML team eventually has to: **is the
-model still working, and if not, what changed?**
+The app does not require the SDK. If a monitor is set up with an MLflow
+experiment or registered model, the app lists which mlflow-lens artifacts the
+matching run has; it does not render SDK panels.
 
 [Check out the intro deck](intro-deck.html){ .md-button .md-button--primary }
 [Get started](getting_started.md){ .md-button }
 
 ---
 
-## Two halves of one product
+## Two tools
 
 <div class="grid cards" markdown>
 
@@ -53,7 +54,12 @@ model still working, and if not, what changed?**
 
 </div>
 
-## What you do with it
+## Quickstarts
+
+**App:** deploy the bundle and point the app at an inference table. See
+[Get started](getting_started.md) and [Deploy](deploy.md).
+
+**SDK:** install mlflow-lens in a training notebook or job and log panels:
 
 ```python
 import mlflow
@@ -64,9 +70,7 @@ with mlflow.start_run():
     confusion_matrix(model, X_test, y_test, log=True)
 ```
 
-Then point the warehouse app at the inference table this model is scoring
-in production. When the holiday season ships a 25-point shift in
-`merchant_category`, the app opens an incident on day 1 — not day 14.
+See [Just the SDK](getting_started.md#just-the-sdk) for install options.
 
 [See the end-to-end tutorial →](getting_started.md#run-the-tutorial)
 
@@ -74,6 +78,6 @@ in production. When the holiday season ships a 25-point shift in
 
 ## Status
 
-`v0.2.0` — alpha. Panel JSON schemas are versioned (`schema_version: "1"`)
+Both packages are at `0.2.0` (alpha). Panel JSON schemas are versioned (`schema_version: "1"`)
 and considered stable; the Python API may evolve before 1.0. See the
 [changelog](changelog.md) for what shipped in each release.

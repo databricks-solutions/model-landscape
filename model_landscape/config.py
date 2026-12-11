@@ -44,7 +44,6 @@ class Settings:
     refresh_job_name: str = _env_string("REFRESH_JOB_NAME", "model-landscape-refresh")
     bootstrap_refresh_job_id: str = _env_string("BOOTSTRAP_REFRESH_JOB_ID", "")
     bootstrap_refresh_job_name: str = _env_string("BOOTSTRAP_REFRESH_JOB_NAME", "")
-    genie_space_id: str = _env_string("GENIE_SPACE_ID", "")
     lakebase_instance_name: str = _env_string("LAKEBASE_INSTANCE_NAME", "")
     lakebase_database_name: str = _env_string(
         "LAKEBASE_DATABASE_NAME", _env_string("PGDATABASE", "")
