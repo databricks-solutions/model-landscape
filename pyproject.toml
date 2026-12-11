@@ -36,12 +36,6 @@ dev = [
   "xgboost>=2.0,<4.0",
   "lightgbm>=4.0,<5.0",
 ]
-docs = [
-  "mlflow-lens",
-  "mkdocs-material>=9.5",
-  "mkdocstrings[python]>=0.26",
-  "mkdocs-include-markdown-plugin>=6.0",
-]
 
 [project.scripts]
 model-landscape = "model_landscape.app:main"
@@ -58,8 +52,6 @@ target-version = "py310"
 extend-exclude = [
   ".venv",
   "dist",
-  "site",
-  "docs/gallery/_figures",
   "tutorial",
   "notebooks",
 ]
