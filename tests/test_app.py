@@ -702,7 +702,7 @@ def test_ready_for_session_requires_matching_setup_namespace() -> None:
 def test_reference_runtime_settings_show_explicit_placeholders() -> None:
     assert _format_runtime_setting_value("use_lakebase_read_model", False) == "false"
     assert _format_runtime_setting_value("lakebase_database_name", "") == "(not configured)"
-    assert _format_runtime_setting_value("genie_space_id", None) == "(not configured)"
+    assert _format_runtime_setting_value("refresh_job_id", None) == "(not configured)"
 
 
 def test_reference_page_copy_mentions_selected_model_scope() -> None:
@@ -3752,3 +3752,9 @@ def test_performance_layout_keeps_controls_outside_loading_wrapper() -> None:
     assert isinstance(breakdown_loading, dcc.Loading)
     assert breakdown_loading.children.id == "perf-contributors-container"
     assert page.children[11].children == "Feature Deep Dive Shortcut"
+
+
+def test_genie_space_setting_is_not_exposed() -> None:
+    from model_landscape.config import Settings
+
+    assert "genie_space_id" not in Settings.__dataclass_fields__

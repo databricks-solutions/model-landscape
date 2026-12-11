@@ -2,8 +2,8 @@
 
 > *MLflow logs everything. mlflow-lens explains it.*
 
-mlflow-lens turns metrics into meaning, runs into stories, changes into
-explanations, and costs into attribution. The SDK is a thin overlay on
+mlflow-lens turns metrics into meaning, runs into stories, and changes into
+explanations. The SDK is a thin overlay on
 MLflow — it composes with `mlflow.start_run()`, it never wraps or replaces
 it.
 

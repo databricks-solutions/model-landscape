@@ -8,6 +8,19 @@ Versions apply to the whole product. The mlflow-lens SDK wheel ships
 under the same version as a tagged GitHub Release
 (`mlflow-lens-vX.Y.Z`).
 
+## [Unreleased]
+
+- Docs now present Model Landscape (the app) and mlflow-lens (the SDK) as
+  separate tools with separate quickstarts. The app lists mlflow-lens
+  artifacts on a discovered run but does not render SDK panels.
+- `cost.log_cost_context` is documented as cluster-ID context tagging only.
+  Neither package computes cost or joins `system.billing.usage`.
+- Removed the unused `GENIE_SPACE_ID` app setting and `genie_space_id`
+  bundle variable.
+- Renamed `docs/model-lens-logo.svg` to `docs/model-landscape-logo.svg`.
+- Added a parity test that keeps the app and SDK copies of
+  `analytics/drift.py` identical.
+
 ## [0.2.0] — 2026-05-27
 
 ### Added

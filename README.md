@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/databricks-solutions/model-landscape">
-    <img src="docs/model-lens-logo.svg" width="220" height="220" alt="Model Landscape logo" />
+    <img src="docs/model-landscape-logo.svg" width="220" height="220" alt="Model Landscape logo" />
   </a>
 </p>
 
@@ -22,14 +22,21 @@
 
 ---
 
-Model Landscape is two halves of one product:
+This repository ships two separate tools. Each one installs and runs on its
+own:
 
-- **mlflow-lens** — a small SDK that enriches MLflow runs with interactive
-  Plotly panels (classification, regression, model selection), training-time
-  drift, structured summaries, and workspace context.
-- **The warehouse app** — a Databricks App that monitors any Unity Catalog
-  inference table for drift, performance degradation, data-quality
-  regressions, and incidents. Data never leaves the workspace.
+- **Model Landscape** (`model_landscape`) — a Databricks App that monitors
+  Unity Catalog inference tables for drift, performance degradation,
+  data-quality regressions, and incidents. Data never leaves the workspace.
+- **mlflow-lens** (`mlflow_lens`) — a small SDK that enriches MLflow training
+  runs with interactive Plotly panels (classification, regression, model
+  selection), training-time drift, structured summaries, and workspace
+  context.
+
+The app does not need the SDK. If you give a monitor an MLflow experiment or
+registered model during setup, the app reads the matching run's `lens.*` tags
+and lists which mlflow-lens artifacts that run has. It does not render SDK
+panels.
 
 ## Docs
 
@@ -47,7 +54,7 @@ uv run --extra docs python docs/_build_gallery.py
 uv run --extra docs mkdocs serve
 ```
 
-## Quick deploy
+## App quickstart
 
 `databricks bundle deploy` rebuilds the wheel automatically — no manual
 `uv build` needed. Use Databricks CLI 1.28.0 or newer.
@@ -75,6 +82,25 @@ use `prod` for an active hourly schedule. The bundle injects the warehouse,
 control-plane namespace, and refresh-job ID into the app.
 
 Full first-time-setup guide: [Get started](https://databricks-solutions.github.io/model-landscape/getting_started.html).
+
+## SDK quickstart
+
+```bash
+pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+```
+
+```python
+import mlflow
+from mlflow_lens.classifier import confusion_matrix, roc_auc
+
+with mlflow.start_run():
+    roc_auc(model, X_test, y_test, log=True)
+    confusion_matrix(model, X_test, y_test, log=True)
+```
+
+Each panel logs `lens/panels/<type>.json` and an interactive `<type>.html` to
+the run. See the [mlflow-lens README](mlflow-lens/README.md) for install
+options, supported frameworks, and the full module list.
 
 ## Local development
 

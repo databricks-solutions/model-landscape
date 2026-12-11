@@ -48,8 +48,6 @@ variables:
   refresh_schedule_pause_status:
     description: Pause refresh scheduling in development; prod enables it by default
     default: PAUSED
-  genie_space_id:
-    default: ""
 
   use_lakebase_read_model:
     default: "true"

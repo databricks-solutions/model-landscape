@@ -1,6 +1,8 @@
 # Product architecture and package boundaries
 
-Model Landscape is the product. It has two packages with separate jobs:
+This repository ships two separate packages. Model Landscape is the app;
+mlflow-lens is an optional training-time SDK. Neither package imports the other
+at runtime.
 
 | Package | Role | Runs where |
 | --- | --- | --- |
@@ -14,8 +16,11 @@ historical provenance, not a parallel maintained product.
 
 ## Shared concepts
 
-- **Drift math:** both packages use the same concepts: PSI, Jensen-Shannon
-  divergence, KL divergence, and feature-level distribution comparisons.
+- **Drift math:** both packages ship the same PSI / Jensen-Shannon / KL
+  engine. `model_landscape/analytics/drift.py` and
+  `mlflow-lens/src/mlflow_lens/analytics/drift.py` are kept byte-identical so
+  the app does not depend on the SDK at runtime; `tests/test_drift_parity.py`
+  fails if they diverge.
 - **MLflow lineage:** the app stores linked experiment/run/model-version
   lineage in monitor configs so production incidents can be interpreted next
   to training context.
@@ -39,7 +44,7 @@ list the artifact tree during onboarding.
 | Summary artifact | `lens/summary.json` | Run task, primary metric, score, dataset, notes, and extra fields. |
 | Drift artifact | `lens/drift.json` | Reference run, feature drift rows, and prediction-shift payload. |
 | Drift snapshot artifact | `lens/drift_snapshot.json` | Lightweight drift snapshot used by SDK workflows. |
-| Panel artifact | `lens/panels/<panel_type>.json` | Raw panel payload for app rendering or comparison. |
+| Panel artifact | `lens/panels/<panel_type>.json` | Raw panel payload. The app lists which panels exist; it does not render them. |
 
 Supported panel types currently mirror `mlflow_lens.panels.PANEL_TYPES`:
 

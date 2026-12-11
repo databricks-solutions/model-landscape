@@ -2671,7 +2671,6 @@ class DashboardBackend:
                 "bootstrap_refresh_job_name": settings.bootstrap_refresh_job_name,
                 "use_lakebase_read_model": settings.use_lakebase_read_model,
                 "lakebase_database_name": settings.lakebase_database_name,
-                "genie_space_id": settings.genie_space_id,
                 "shared_schedule": shared_schedule_payload,
             },
         }

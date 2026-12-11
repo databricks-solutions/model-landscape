@@ -331,7 +331,7 @@
 <div class="slide pad-top" id="s1">
   <div class="slide-title">The Problem</div>
   <p class="slide-lead">
-    MLflow logs everything faithfully. But it doesn't explain which run to pick, whether data has shifted, or what anything costs.
+    MLflow logs everything faithfully. But it doesn't explain which run to pick or whether data has shifted.
   </p>
   <div class="card-grid">
     <div class="card">
@@ -343,11 +343,6 @@
       <div class="card-icon">&#128200;</div>
       <h3>No training drift</h3>
       <p>Production drift monitoring exists. Training-run drift -- feature shifts between retrain cycles -- is entirely unserved.</p>
-    </div>
-    <div class="card">
-      <div class="card-icon">&#128176;</div>
-      <h3>No cost attribution</h3>
-      <p>System tables have compute cost data but it's disconnected from experiments. No tool answers "how much did this sweep cost?"</p>
     </div>
     <div class="card">
       <div class="card-icon">&#128683;</div>
@@ -387,7 +382,7 @@
         <li><code>summary.log()</code> -- structured summaries for fast comparison</li>
         <li><code>drift.log_drift()</code> -- PSI + KL + JS between training runs</li>
         <li><code>panels.log_panel()</code> -- confusion matrix, ROC, feature importance</li>
-        <li><code>cost.log_cost_context()</code> -- tags for system table cost joins</li>
+        <li><code>cost.log_cost_context()</code> -- cluster-ID context tags (no cost computed)</li>
         <li><code>export.to_delta()</code> -- bridge to Lakeview dashboards</li>
       </ul>
     </div>

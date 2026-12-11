@@ -24,5 +24,3 @@ env:
     value: ""
   - name: BOOTSTRAP_REFRESH_JOB_NAME
     value: ""
-  - name: GENIE_SPACE_ID
-    value: ""

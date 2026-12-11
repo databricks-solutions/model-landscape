@@ -1,7 +1,7 @@
 # mlflow-lens
 
 MLflow enrichment SDK for training-time observability. Adds structured run
-summaries, training-time drift detection, cost attribution, and standard
+summaries, training-time drift detection, compute-context tags, and standard
 classification/regression panels (confusion matrix, ROC, feature importance)
 to any MLflow tracking run.
 
@@ -129,7 +129,7 @@ with mlflow.start_run() as run:
     confusion_matrix(model, X_test, y_test, log=True)
     roc_auc(model, X_test, y_test, log=True)
 
-    # Compute cost attribution
+    # Cluster context tags (lens.cluster_id); no cost is computed
     mlflow_lens.cost.log_cost_context()
 ```
 
@@ -224,7 +224,7 @@ shap_importance.from_shap_values(feature_names, shap_values, top_n=20, log=True)
 | `mlflow_lens.model_selection` | Learning/validation curves, feature importances, CV scores |
 | `mlflow_lens.feature_importance` | SHAP feature importance (auto Tree/Kernel explainer; requires `[shap]`) |
 | `mlflow_lens.panels` | Low-level `log_panel(panel_type, data, ...)` JSON writer |
-| `mlflow_lens.cost` | Compute cost attribution per run |
+| `mlflow_lens.cost` | Cluster-ID context tags for later joins; does not compute cost |
 | `mlflow_lens.export` | Export run summaries to Delta (requires `[spark]` extra) |
 
 ## License
