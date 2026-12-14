@@ -56,7 +56,7 @@ jobs:
         run: uv run --package mlflow-lens --extra dev pytest -q mlflow-lens/tests
 
   docs:
-    name: Docs build
+    name: Docs check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -73,14 +73,14 @@ jobs:
       - name: Install Python
         run: uv python install 3.12
 
-      - name: Install docs dependencies
-        run: uv sync --extra docs --no-dev
+      - name: Install dependencies
+        run: uv sync --all-packages --extra dev
 
-      - name: Generate gallery figures
-        run: uv run --extra docs python docs/_build_gallery.py
+      - name: Check API reference is up to date
+        run: uv run python scripts/build_api_docs.py --check
 
-      - name: Build docs
-        run: uv run --extra docs mkdocs build --strict
+      - name: Check Markdown links
+        run: uv run python -m pytest tests/test_docs.py -q
 
   package-smoke:
     name: Package smoke test

@@ -10,6 +10,12 @@ under the same version as a tagged GitHub Release
 
 ## [Unreleased]
 
+- Documentation is plain Markdown in the repository, rendered by GitHub:
+  the README is the entry point and `docs/README.md` indexes the guides.
+  Removed MkDocs, the GitHub Pages workflow, and `scripts/deploy_docs.sh`.
+  The panel gallery is now static PNGs (`scripts/build_gallery.py`) and the
+  SDK API reference is generated into `docs/api.md`
+  (`scripts/build_api_docs.py`).
 - Docs now present Model Landscape (the app) and mlflow-lens (the SDK) as
   separate tools with separate quickstarts. The app lists mlflow-lens
   artifacts on a discovered run but does not render SDK panels.

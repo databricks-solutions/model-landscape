@@ -49,15 +49,11 @@ dev = [
   "xgboost>=2.0,<4.0",
   "lightgbm>=4.0,<5.0",
 ]
-docs = [
-  "mkdocs-material>=9.5",
-  "mkdocstrings[python]>=0.26",
-  "mkdocs-include-markdown-plugin>=6.0",
-]
 
 [project.urls]
 Homepage = "https://github.com/databricks-solutions/model-landscape"
 Repository = "https://github.com/databricks-solutions/model-landscape"
+Documentation = "https://github.com/databricks-solutions/model-landscape/tree/dev/docs"
 Issues = "https://github.com/databricks-solutions/model-landscape/issues"
 
 [tool.setuptools]

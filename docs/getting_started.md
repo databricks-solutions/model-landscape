@@ -200,6 +200,6 @@ confusion_matrix.from_predictions(y_true, y_pred, labels=[0, 1], log=True)
 
 - [SDK concepts](concepts.md) — the data-plus-figure model, panel
   registry, tag conventions.
-- [API reference](api/index.md) — every quick function, every parameter.
-- [Panel gallery](gallery/index.md) — one interactive Plotly figure per
-  quick function so you can see what each one produces.
+- [API reference](api.md) — every quick function, every parameter.
+- [Panel gallery](gallery.md) — one rendered example per quick function so
+  you can see what each one produces.
