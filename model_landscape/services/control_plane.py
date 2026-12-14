@@ -18,6 +18,7 @@ from model_landscape.domain.models import (
     MonitorRuntimeState,
     RefreshResult,
 )
+from model_landscape.services.incident_triage import validate_action as validate_incident_action
 from model_landscape.services.inference_contracts import build_inference_contract
 from model_landscape.services.class_filters import NEGATIVE_CLASS_TOKENS, POSITIVE_CLASS_TOKENS
 from model_landscape.services.lakebase import LakebaseConnection, LakebaseReadModel
@@ -1047,6 +1048,7 @@ class ControlPlaneRepository:
             self._table_names.performance_bin_specs,
             self._table_names.incidents,
             self._table_names.incident_history,
+            self._table_names.incident_actions,
             self._table_names.monitor_configs,
         )
         statements = [
@@ -3436,6 +3438,138 @@ class ControlPlaneRepository:
                 "observed_at": _as_text(row.get("observed_at")),
             }
         return state
+
+    def get_open_incident_episodes(self) -> dict[tuple[str, str, str], str]:
+        """Map each open incident key to the window_end of its latest ``opened`` event."""
+        frame = self._warehouse.query(
+            f"""
+            WITH latest_published AS (
+                SELECT model_key, generation_id
+                FROM (
+                    SELECT
+                        model_key,
+                        generation_id,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY model_key
+                            ORDER BY published_at DESC, completed_at DESC, started_at DESC
+                        ) AS row_num
+                    FROM {self._table_names.refresh_runs}
+                    WHERE generation_id IS NOT NULL
+                      AND generation_id <> ''
+                      AND published_at IS NOT NULL
+                ) ranked_generations
+                WHERE row_num = 1
+            ),
+            open_incidents AS (
+                SELECT incidents.model_key, incidents.feature_name, incidents.metric_name, incidents.window_end
+                FROM {self._table_names.incidents} incidents
+                INNER JOIN latest_published published
+                    ON incidents.model_key = published.model_key
+                   AND incidents.source_run_id = published.generation_id
+                WHERE incidents.status = 'open'
+            ),
+            opened_events AS (
+                SELECT history.model_key, history.feature_name, history.metric_name, MAX(history.window_end) AS episode_window_end
+                FROM {self._table_names.incident_history} history
+                INNER JOIN latest_published published
+                    ON history.model_key = published.model_key
+                   AND history.source_run_id = published.generation_id
+                WHERE history.event_type = 'opened'
+                GROUP BY history.model_key, history.feature_name, history.metric_name
+            )
+            SELECT
+                o.model_key,
+                o.feature_name,
+                o.metric_name,
+                CAST(COALESCE(e.episode_window_end, o.window_end) AS STRING) AS episode_window_end
+            FROM open_incidents o
+            LEFT JOIN opened_events e
+                ON o.model_key = e.model_key
+               AND o.feature_name = e.feature_name
+               AND o.metric_name = e.metric_name
+            """
+        )
+        if frame.empty:
+            return {}
+        return {
+            (
+                _as_text(row.get("model_key")),
+                _as_text(row.get("feature_name")),
+                _as_text(row.get("metric_name")),
+            ): _as_text(row.get("episode_window_end"))[:10]
+            for _, row in frame.iterrows()
+        }
+
+    def get_incident_actions(self) -> list[dict[str, Any]]:
+        try:
+            frame = self._warehouse.query(
+                f"""
+                SELECT
+                    action_id,
+                    model_key,
+                    feature_name,
+                    metric_name,
+                    CAST(episode_window_end AS STRING) AS episode_window_end,
+                    action,
+                    assignee,
+                    note,
+                    actor,
+                    CAST(created_at AS STRING) AS created_at
+                FROM {self._table_names.incident_actions}
+                ORDER BY created_at
+                """
+            )
+        except Exception as error:
+            # Deployments that have not re-run setup since this table was added.
+            if _is_not_found_error(error):
+                return []
+            raise
+        if frame.empty:
+            return []
+        return [row.to_dict() for _, row in frame.iterrows()]
+
+    def record_incident_action(
+        self,
+        *,
+        model_key: str,
+        feature_name: str,
+        metric_name: str,
+        episode_window_end: str,
+        action: str,
+        actor: str,
+        assignee: str = "",
+        note: str = "",
+    ) -> str:
+        validate_incident_action(action, assignee=assignee, note=note)
+        if not episode_window_end:
+            raise ValueError("Incident episode is unknown; reload the Incidents page and try again.")
+        action_id = uuid4().hex
+        statement = f"""
+            INSERT INTO {self._table_names.incident_actions}
+                (action_id, model_key, feature_name, metric_name, episode_window_end, action, assignee, note, actor, created_at)
+            VALUES (%s, %s, %s, %s, CAST(%s AS DATE), %s, %s, %s, %s, current_timestamp())
+        """
+        params = (
+            action_id,
+            model_key,
+            feature_name,
+            metric_name,
+            episode_window_end[:10],
+            action,
+            assignee.strip(),
+            note.strip(),
+            actor.strip() or "unknown",
+        )
+        try:
+            self._warehouse.execute_params(statement, params)
+        except Exception as error:
+            if not _is_not_found_error(error):
+                raise
+            # The INSERT failed before writing anything, so retrying once
+            # after creating the table cannot duplicate the action.
+            self._warehouse.execute(ddl(self._table_names)["incident_actions"])
+            self._warehouse.execute_params(statement, params)
+        return action_id
 
     def _get_monitor_summary_from_warehouse(self) -> pd.DataFrame:
         return self._warehouse.query(
