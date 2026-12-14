@@ -282,7 +282,7 @@ On the app read path, feature distributions prefer sampled values already stored
 
 Current limitation:
 
-- the `Incidents` page supports acknowledgement, assignees, and notes, but does not yet deliver alerts; alert delivery is tracked in #56
+- incident alerts are delivered through a Databricks SQL alert over the `unacknowledged_incidents` view, so delivery, retries, and channels (email, Slack, PagerDuty, webhooks) come from Databricks notification destinations; Model Landscape does not send notifications itself
 - the next scale step is reducing the remaining per-feature histogram/top-N distribution work on very wide monitors and pushing more final packaging/persistence behind DataFrame-native paths; the current shipping implementation already batches daily feature stats and uses Spark for the heavy source-range layer, but it still rebuilds that daily layer from a bounded source-range load on each affected run
 - readback still centers on the stable window/history tables; only selected paths such as feature distributions and quality-history fallback currently read the daily-profile layer directly
 - local `pytest` coverage is necessary but not sufficient for the Spark path, because the Spark-specific tests still skip automatically without a working local JVM; real Databricks execution remains the release gate for very large tenants

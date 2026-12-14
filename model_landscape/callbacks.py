@@ -31,6 +31,7 @@ from model_landscape.domain.performance_metrics import (
 from model_landscape.pages import onboarding
 from model_landscape.services.class_filters import normalize_class_filter, supports_binary_class_filters
 from model_landscape.services.control_plane import PermanentDeleteUnsupportedError
+from model_landscape.services.incident_alerts import IncidentAlertConfig, sync_incident_alert
 from model_landscape.services.inference_contracts import build_inference_contract
 from model_landscape.services.onboarding import baseline_label, build_default_baseline, build_fixed_baseline
 from model_landscape.services.refresh_jobs import (
@@ -738,6 +739,25 @@ def _render_refresh_diagnostics(diagnostics: dict | None) -> html.Div:
             _render_frame(recent_runs_frame, "No diagnosed runs yet.", max_rows=8),
         ]
     )
+
+
+def _incident_alert_setup_status(repository) -> html.Div:
+    """Create or update the incident SQL alert; never blocks control-plane setup."""
+    try:
+        result = sync_incident_alert(
+            repository.table_names,
+            IncidentAlertConfig.from_settings(),
+            repository=repository,
+        )
+    except Exception as error:
+        logger.exception("Failed to sync incident alert", exc_info=error)
+        return _status_alert(
+            f"Control plane is ready, but the incident alert could not be created or updated: {error}",
+            "warning",
+        )
+    if result.status == "skipped":
+        return html.Div(result.message, className="text-muted small mb-3")
+    return _status_alert(result.message, "info")
 
 
 def _current_actor() -> str:
@@ -2590,9 +2610,14 @@ def register_callbacks(app) -> None:
             return _status_alert(_setup_retry_message(error), "danger"), no_update, no_update, no_update, no_update, no_update
         readiness_state = _workspace_readiness_for_session(session, session)
         return (
-            _status_alert(
-                f"Control plane ready at {backend.repository.table_names.catalog}.{backend.repository.table_names.schema}.",
-                "success",
+            html.Div(
+                [
+                    _status_alert(
+                        f"Control plane ready at {backend.repository.table_names.catalog}.{backend.repository.table_names.schema}.",
+                        "success",
+                    ),
+                    _incident_alert_setup_status(backend.repository),
+                ]
             ),
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
             session,

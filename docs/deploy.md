@@ -83,6 +83,8 @@ Treat permissions as identity-specific:
   the same warehouse, source-data, and control-plane permissions as the app, because the workflow reads source data and writes monitoring results.
 - Optional MLflow-assisted onboarding:
   read access to the target experiment and/or registered model metadata.
+- Optional incident alerts (only when `INCIDENT_ALERT_DESTINATION_IDS` or `INCIDENT_ALERT_EMAILS` is set):
+  `CREATE TABLE` in the control-plane schema (Setup creates the `unacknowledged_incidents` view), permission to create Databricks SQL alerts, and access to the configured notification destinations. The alert runs as the identity that ran Setup, so that identity also needs `SELECT` on the control plane and `CAN_USE` on the warehouse.
 - Optional Lakebase app reads or workflow sync:
   permission to resolve the Lakebase instance and connect to the target database; workflow sync also needs write access to the target Lakebase schema.
 
@@ -376,6 +378,23 @@ Expected:
 - `refresh_runs`
 - `comparison_windows`
 - `monitor_runtime_state`
+
+### Optional: incident alerts
+
+Model Landscape delivers incident alerts through one Databricks SQL alert per control plane instead of sending notifications itself. Setup (the app `Setup Control Plane` button, or `model-landscape-setup`) creates or updates that alert whenever recipients are configured, and rerunning setup applies configuration changes. Nothing is created when no recipients are set.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `INCIDENT_ALERT_DESTINATION_IDS` | empty | Comma-separated notification destination IDs (email, Slack, PagerDuty, Microsoft Teams, webhook). A workspace admin creates destinations under workspace settings → Notifications. |
+| `INCIDENT_ALERT_EMAILS` | empty | Comma-separated user emails to subscribe directly. |
+| `INCIDENT_ALERT_MIN_SEVERITY` | `critical` | `critical` alerts only on critical incidents; `warning` includes warnings. |
+| `INCIDENT_ALERT_SCHEDULE` | `0 */15 * * * ?` | Quartz cron for evaluating the alert. |
+| `INCIDENT_ALERT_TIMEZONE` | `UTC` | Time zone for the schedule. |
+| `INCIDENT_ALERT_RETRIGGER_SECONDS` | `3600` | Re-notify while incidents stay unacknowledged; `0` notifies once per triggered period. |
+| `INCIDENT_ALERT_NAME` | `Model Landscape unacknowledged incidents (<catalog>.<schema>)` | Alert display name; setup finds and updates the alert by this name. |
+| `MODEL_LANDSCAPE_APP_URL` | empty | App URL to include in the alert description as a link to the Incidents page. |
+
+The alert queries `<control-plane-catalog>.<control-plane-schema>.unacknowledged_incidents` (open incidents in the latest published generation that nobody has acknowledged for the incident's current episode) and triggers when it returns any rows. Acknowledging the incidents on the Incidents page returns the alert to OK and stops re-notification. If alert creation fails, setup still completes and shows a warning with the error.
 
 ## 7. Load test data
 

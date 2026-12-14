@@ -72,6 +72,14 @@ class Settings:
         )
     )
     app_port: int = _env_int("DATABRICKS_APP_PORT", 8080, min_value=1)
+    incident_alert_destination_ids: str = os.getenv("INCIDENT_ALERT_DESTINATION_IDS", "")
+    incident_alert_emails: str = os.getenv("INCIDENT_ALERT_EMAILS", "")
+    incident_alert_min_severity: str = os.getenv("INCIDENT_ALERT_MIN_SEVERITY", "critical")
+    incident_alert_schedule: str = os.getenv("INCIDENT_ALERT_SCHEDULE", "0 */15 * * * ?")
+    incident_alert_timezone: str = os.getenv("INCIDENT_ALERT_TIMEZONE", "UTC")
+    incident_alert_retrigger_seconds: int = _env_int("INCIDENT_ALERT_RETRIGGER_SECONDS", 3600, min_value=0)
+    incident_alert_name: str = os.getenv("INCIDENT_ALERT_NAME", "")
+    app_url: str = os.getenv("MODEL_LANDSCAPE_APP_URL", "")
 
 
 settings = Settings()

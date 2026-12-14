@@ -3550,3 +3550,16 @@ def test_incident_triage_callback_is_registered() -> None:
 
     input_ids = {item["id"] for item in meta["inputs"]}
     assert {"incidents-triage-ack", "incidents-triage-assign", "incidents-triage-add-note"} <= input_ids
+
+
+def test_incident_alert_setup_status_reports_sync_failure_without_raising(monkeypatch) -> None:
+    def _boom(table_names, config, repository=None):
+        raise RuntimeError("PERMISSION_DENIED: cannot create alerts")
+
+    monkeypatch.setattr(callbacks_module, "sync_incident_alert", _boom)
+
+    repository = SimpleNamespace(table_names=SimpleNamespace(namespace="a.b"))
+    rendered = str(callbacks_module._incident_alert_setup_status(repository))
+
+    assert "incident alert could not be created or updated" in rendered
+    assert "PERMISSION_DENIED" in rendered

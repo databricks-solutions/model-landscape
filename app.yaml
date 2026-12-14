@@ -26,3 +26,12 @@ env:
     value: ""
   - name: GENIE_SPACE_ID
     value: ""
+  # Incident alerts: set at least one destination ID or email to enable.
+  - name: INCIDENT_ALERT_DESTINATION_IDS
+    value: ""
+  - name: INCIDENT_ALERT_EMAILS
+    value: ""
+  - name: INCIDENT_ALERT_MIN_SEVERITY
+    value: critical
+  - name: MODEL_LANDSCAPE_APP_URL
+    value: ""
