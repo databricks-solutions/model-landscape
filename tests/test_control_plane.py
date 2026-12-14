@@ -3017,3 +3017,52 @@ def test_summary_and_incidents_fall_back_to_warehouse_when_lakebase_projection_i
 
     assert summary.iloc[0]["max_psi"] == 0.34
     assert incidents.iloc[0]["severity"] == "critical"
+
+
+def test_schema_permission_denied_is_raised_not_treated_as_missing() -> None:
+    class _DeniedWarehouse(FakeWarehouse):
+        def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
+            if sql.startswith("SHOW SCHEMAS IN"):
+                raise Exception("[PERMISSION_DENIED] User does not have USE CATALOG on model_observability")
+            return super().query(sql, cache=cache)
+
+    warehouse = _DeniedWarehouse()
+    repository = ControlPlaneRepository(warehouse=warehouse, table_names=TableNames("model_observability", "control_plane"))
+
+    with pytest.raises(Exception, match="PERMISSION_DENIED"):
+        repository.ensure_control_plane()
+
+    assert not any("CREATE SCHEMA IF NOT EXISTS" in sql for sql in warehouse.executed)
+
+
+def test_table_permission_denied_is_raised_not_treated_as_missing() -> None:
+    class _DeniedWarehouse(FakeWarehouse):
+        def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
+            if sql.startswith("SHOW TABLES IN"):
+                raise Exception("[PERMISSION_DENIED] User does not have USE SCHEMA on control_plane")
+            return super().query(sql, cache=cache)
+
+    warehouse = _DeniedWarehouse()
+    warehouse.schema_exists = True
+    repository = ControlPlaneRepository(warehouse=warehouse, table_names=TableNames("model_observability", "control_plane"))
+
+    with pytest.raises(Exception, match="PERMISSION_DENIED"):
+        repository.ensure_control_plane()
+
+    assert not any("CREATE TABLE IF NOT EXISTS" in sql for sql in warehouse.executed)
+
+
+def test_missing_schema_error_on_show_tables_is_treated_as_missing() -> None:
+    class _MissingSchemaWarehouse(FakeWarehouse):
+        def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
+            if sql.startswith("SHOW TABLES IN") and not self.existing_tables:
+                raise Exception("[SCHEMA_NOT_FOUND] The schema `control_plane` cannot be found")
+            return super().query(sql, cache=cache)
+
+    warehouse = _MissingSchemaWarehouse()
+    warehouse.schema_exists = True
+    repository = ControlPlaneRepository(warehouse=warehouse, table_names=TableNames("model_observability", "control_plane"))
+
+    repository.ensure_control_plane()
+
+    assert any("CREATE TABLE IF NOT EXISTS" in sql for sql in warehouse.executed)

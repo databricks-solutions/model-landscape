@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Any
@@ -35,6 +36,8 @@ from model_landscape.analytics.drift import (
     EPSILON,
 )
 from model_landscape.analytics.performance import compute_bin_edges
+
+logger = logging.getLogger(__name__)
 
 
 CATEGORICAL_TOP_N = 100
@@ -1089,7 +1092,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 .distinct()
             )
             rows = list(_iter_local_rows(frame))
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read existing comparison windows: %s", error)
             rows = []
         if not rows:
             try:
@@ -1107,7 +1111,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                     )
                     .distinct()
                 ))
-            except Exception:
+            except Exception as error:
+                logger.warning("Could not read existing comparison windows: %s", error)
                 rows = []
         return {
             (
@@ -1133,7 +1138,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 .select("generation_id")
                 .limit(1)
             ))
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read latest published generation for %s: %s", model_key, error)
             return None
         if not rows:
             return None
@@ -1197,7 +1203,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 .select("generation_id")
                 .limit(keep)
             ))
-        except Exception:
+        except Exception as error:
+            logger.warning("Skipping generation cleanup for %s; could not list published generations: %s", model_key, error)
             return
         generation_ids = [
             str(row.get("generation_id") or "").strip()
@@ -1228,7 +1235,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 .select("feature_name", "edges_json")
                 .orderBy("feature_name")
             ))
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read performance bin specs for %s: %s", model_key, error)
             return {}
         specs: dict[str, tuple[float, ...]] = {}
         for row in rows:
@@ -1237,7 +1245,7 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 continue
             try:
                 loaded = json.loads(str(row["edges_json"] or ""))
-            except Exception:
+            except (TypeError, ValueError):
                 continue
             if not isinstance(loaded, list):
                 continue
@@ -1291,7 +1299,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                     F.col("observed_at").cast("string").alias("observed_at"),
                 )
             )
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read latest metric states: %s", error)
             return {}
         state: dict[tuple[str, str, str], dict[str, Any]] = {}
         for row in rows:
