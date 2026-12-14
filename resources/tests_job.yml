@@ -1,0 +1,28 @@
+# Root + SDK suites, including Spark coverage, on serverless-only workspaces.
+# The notebook runner installs both packages and SDK test extras, then runs
+# tests/ and mlflow-lens/tests/ separately.
+#
+# Deploy: databricks bundle deploy -t warehouse_only --profile <profile>
+# Run:    databricks bundle run run_tests --profile <profile> -t warehouse_only
+
+resources:
+  jobs:
+    run_tests:
+      name: ${var.app_name}-tests
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      tasks:
+        - task_key: pytest
+          notebook_task:
+            notebook_path: ../tests/run_pytest.py
+            base_parameters:
+              repo_root: ${workspace.file_path}
+              # Runner exports this notebook parameter into the test environment.
+              MODEL_LANDSCAPE_REQUIRE_SPARK: "1"
+          environment_key: test_env
+      environments:
+        - environment_key: test_env
+          spec:
+            environment_version: "4"
+      timeout_seconds: 3600

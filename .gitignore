@@ -7,8 +7,16 @@ dist/
 .pytest_cache/
 .DS_Store
 .vscode/
-mlruns/
 *.whl
+
+# MLflow tracking artifacts
+mlruns/
+mlartifacts/
+mlflow.db
+*.mlflow.db
 
 # MkDocs build output
 site/
+
+# Local Databricks bundle state and workspace variable overrides
+.databricks/

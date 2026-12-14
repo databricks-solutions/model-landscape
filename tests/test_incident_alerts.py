@@ -14,7 +14,9 @@ from model_landscape.services.incident_alerts import (
 from model_landscape.services.table_names import TableNames
 
 TABLES = TableNames("model_observability", "control_plane")
-CONFIG = IncidentAlertConfig(warehouse_id="wh-1", destination_ids=("dest-1",), emails=("ops@x.com",))
+CONFIG = IncidentAlertConfig(
+    warehouse_id="wh-1", destination_ids=("dest-1",), emails=("ops@x.com",)
+)
 
 
 class _FakeAlertsApi:
@@ -57,13 +59,19 @@ def test_build_alert_counts_rows_and_routes_to_recipients() -> None:
     alert = build_alert(TABLES, CONFIG).as_dict()
 
     assert alert["warehouse_id"] == "wh-1"
-    assert alert["display_name"] == "Model Landscape unacknowledged incidents (model_observability.control_plane)"
+    assert (
+        alert["display_name"]
+        == "Model Landscape unacknowledged incidents (model_observability.control_plane)"
+    )
     evaluation = alert["evaluation"]
     assert evaluation["source"] == {"name": "model_key", "aggregation": "COUNT"}
     assert evaluation["comparison_operator"] == "GREATER_THAN"
     assert evaluation["threshold"] == {"value": {"double_value": 0}}
     assert evaluation["empty_result_state"] == "OK"
-    assert evaluation["notification"]["subscriptions"] == [{"destination_id": "dest-1"}, {"user_email": "ops@x.com"}]
+    assert evaluation["notification"]["subscriptions"] == [
+        {"destination_id": "dest-1"},
+        {"user_email": "ops@x.com"},
+    ]
     assert evaluation["notification"]["retrigger_seconds"] == 3600
     assert alert["schedule"] == {"quartz_cron_schedule": "0 */15 * * * ?", "timezone_id": "UTC"}
 
@@ -71,7 +79,9 @@ def test_build_alert_counts_rows_and_routes_to_recipients() -> None:
 def test_sync_skips_without_recipients() -> None:
     client = _client()
 
-    result = sync_incident_alert(TABLES, IncidentAlertConfig(warehouse_id="wh-1"), workspace_client=client)
+    result = sync_incident_alert(
+        TABLES, IncidentAlertConfig(warehouse_id="wh-1"), workspace_client=client
+    )
 
     assert result.status == "skipped"
     assert "INCIDENT_ALERT_DESTINATION_IDS" in result.message
@@ -79,14 +89,20 @@ def test_sync_skips_without_recipients() -> None:
 
 
 def test_sync_skips_without_warehouse() -> None:
-    result = sync_incident_alert(TABLES, IncidentAlertConfig(emails=("ops@x.com",)), workspace_client=_client())
+    result = sync_incident_alert(
+        TABLES, IncidentAlertConfig(emails=("ops@x.com",)), workspace_client=_client()
+    )
 
     assert result.status == "skipped"
     assert "SQL_WAREHOUSE_ID" in result.message
 
 
 def test_sync_creates_alert_when_missing() -> None:
-    client = _client(existing=[SimpleNamespace(id="other", display_name="Someone else's alert", lifecycle_state=None)])
+    client = _client(
+        existing=[
+            SimpleNamespace(id="other", display_name="Someone else's alert", lifecycle_state=None)
+        ]
+    )
 
     result = sync_incident_alert(TABLES, CONFIG, workspace_client=client)
 
@@ -98,7 +114,9 @@ def test_sync_creates_alert_when_missing() -> None:
 
 def test_sync_updates_existing_alert_by_name() -> None:
     name = "Model Landscape unacknowledged incidents (model_observability.control_plane)"
-    client = _client(existing=[SimpleNamespace(id="alert-7", display_name=name, lifecycle_state=None)])
+    client = _client(
+        existing=[SimpleNamespace(id="alert-7", display_name=name, lifecycle_state=None)]
+    )
 
     result = sync_incident_alert(TABLES, CONFIG, workspace_client=client)
 
@@ -111,7 +129,9 @@ def test_sync_updates_existing_alert_by_name() -> None:
 
 def test_sync_ignores_deleted_alert_with_same_name() -> None:
     name = "Model Landscape unacknowledged incidents (model_observability.control_plane)"
-    deleted = SimpleNamespace(id="alert-old", display_name=name, lifecycle_state=SimpleNamespace(value="DELETED"))
+    deleted = SimpleNamespace(
+        id="alert-old", display_name=name, lifecycle_state=SimpleNamespace(value="DELETED")
+    )
     client = _client(existing=[deleted])
 
     result = sync_incident_alert(TABLES, CONFIG, workspace_client=client)
@@ -145,7 +165,12 @@ def test_sync_creates_view_only_when_alerts_are_configured() -> None:
     calls: list[str] = []
     repository = SimpleNamespace(ensure_unacknowledged_incidents_view=lambda: calls.append("view"))
 
-    sync_incident_alert(TABLES, IncidentAlertConfig(warehouse_id="wh-1"), workspace_client=_client(), repository=repository)
+    sync_incident_alert(
+        TABLES,
+        IncidentAlertConfig(warehouse_id="wh-1"),
+        workspace_client=_client(),
+        repository=repository,
+    )
     assert calls == []
 
     sync_incident_alert(TABLES, CONFIG, workspace_client=_client(), repository=repository)

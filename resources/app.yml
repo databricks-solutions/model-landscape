@@ -3,9 +3,34 @@ resources:
     control_plane:
       name: ${var.app_name}
       description: Model Landscape model observability app for Databricks
-      source_code_path: .
+      source_code_path: ..
       resources:
         - name: sql_warehouse
           sql_warehouse:
             id: ${var.sql_warehouse_id}
             permission: CAN_USE
+        - name: refresh_job
+          job:
+            id: ${resources.jobs.refresh_control_plane.id}
+            permission: CAN_MANAGE_RUN
+      # The CLI resolves bundle references and writes app.yaml at deployment.
+      # Keep workspace-specific values here, not in the checked-in app.yaml.
+      config:
+        command: [python, -m, model_landscape.app]
+        env:
+          - name: MLFLOW_TRACKING_URI
+            value: databricks
+          - name: APP_TITLE
+            value: Model Landscape
+          - name: SQL_WAREHOUSE_ID
+            value_from: sql_warehouse
+          - name: CONTROL_PLANE_CATALOG
+            value: ${var.control_plane_catalog}
+          - name: CONTROL_PLANE_SCHEMA
+            value: ${var.control_plane_schema}
+          - name: REFRESH_JOB_ID
+            value_from: refresh_job
+          - name: REFRESH_JOB_NAME
+            value: ${resources.jobs.refresh_control_plane.name}
+          - name: LAKEBASE_SCHEMA
+            value: ${var.lakebase_schema}

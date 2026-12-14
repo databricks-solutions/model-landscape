@@ -10,7 +10,7 @@ from sklearn.metrics import confusion_matrix as sk_confusion_matrix
 
 from mlflow_lens._plotly_theme import lens_layout
 from mlflow_lens._quickfn import quickfn
-from mlflow_lens.classifier._utils import class_labels
+from mlflow_lens.classifier._utils import class_labels, predict_labels
 
 
 def _build(y_true: Any, y_pred: Any, classes: list[Any], **layout: Any) -> tuple:
@@ -40,9 +40,7 @@ def _build(y_true: Any, y_pred: Any, classes: list[Any], **layout: Any) -> tuple
     rows = []
     for i, true_cls in enumerate(label_strs):
         for j, pred_cls in enumerate(label_strs):
-            rows.append(
-                {"true": true_cls, "predicted": pred_cls, "count": int(cm[i, j])}
-            )
+            rows.append({"true": true_cls, "predicted": pred_cls, "count": int(cm[i, j])})
     data = rows
     return fig, data
 
@@ -56,7 +54,7 @@ def class_prediction_error(
 ) -> tuple:
     """Stacked bar showing the predicted-class breakdown per true class."""
     classes = class_labels(model, y)
-    y_pred = model.predict(X)
+    y_pred = predict_labels(model, X, classes)
     return _build(y, y_pred, classes, **layout)
 
 
@@ -70,9 +68,7 @@ def _from_predictions(
 ) -> tuple:
     """Class prediction error from pre-computed predictions."""
     if classes is None:
-        classes = sorted(
-            set(np.asarray(y_true).tolist()) | set(np.asarray(y_pred).tolist())
-        )
+        classes = sorted(set(np.asarray(y_true).tolist()) | set(np.asarray(y_pred).tolist()))
     return _build(y_true, y_pred, classes, **layout)
 
 

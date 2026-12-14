@@ -4,18 +4,17 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-
 REFRESH_JOB_PYPI_DEPENDENCIES: tuple[str, ...] = (
-    "dash>=2.18,<3.0",
-    "dash-bootstrap-components>=1.6,<2.0",
+    "dash>=3.0,<4.0",
+    "dash-bootstrap-components>=2.0,<3.0",
     "databricks-sdk>=0.81,<1.0",
     "databricks-sql-connector>=3.0,<4.0",
-    "mlflow-skinny>=2.20,<3.0",
-    "numpy>=1.26,<3.0",
-    "pandas>=2.2,<3.0",
-    "plotly>=5.24,<6.0",
+    "mlflow-skinny>=2.20",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "plotly>=5.24",
     "psycopg[binary]>=3.2,<4.0",
-    "scikit-learn>=1.5,<2.0",
+    "scikit-learn>=1.5",
 )
 
 MANUAL_SOURCE_ITEMS: tuple[str, ...] = (
@@ -42,7 +41,6 @@ class ManualAppSettings:
     lakebase_instance_name: str = ""
     lakebase_database_name: str = ""
     lakebase_schema: str = "model_landscape_ui"
-    genie_space_id: str = ""
 
     def resolved_refresh_job_name(self) -> str:
         if self.refresh_job_id.strip():
@@ -85,8 +83,6 @@ def build_manual_app_yaml(settings: ManualAppSettings) -> str:
         "env:",
         "  - name: APP_TITLE",
         f"    value: {_yaml_string('Model Landscape')}",
-        "  - name: PYTHONPATH",
-        f"    value: {_yaml_string('src')}",
         "  - name: CONTROL_PLANE_CATALOG",
         f"    value: {_yaml_string(settings.control_plane_catalog)}",
         "  - name: CONTROL_PLANE_SCHEMA",
@@ -107,8 +103,6 @@ def build_manual_app_yaml(settings: ManualAppSettings) -> str:
         f"    value: {_yaml_string(settings.bootstrap_refresh_job_id.strip())}",
         "  - name: BOOTSTRAP_REFRESH_JOB_NAME",
         f"    value: {_yaml_string(settings.bootstrap_refresh_job_name.strip())}",
-        "  - name: GENIE_SPACE_ID",
-        f"    value: {_yaml_string(settings.genie_space_id)}",
     ]
     return "\n".join(lines) + "\n"
 
@@ -120,7 +114,10 @@ def build_manual_refresh_job_payload(settings: ManualRefreshJobSettings) -> dict
         {"name": "control_plane_schema", "default": settings.control_plane_schema},
         {"name": "scope", "default": "scheduler"},
         {"name": "model_key", "default": ""},
-        {"name": "use_lakebase_read_model", "default": "true" if settings.use_lakebase_read_model else "false"},
+        {
+            "name": "use_lakebase_read_model",
+            "default": "true" if settings.use_lakebase_read_model else "false",
+        },
         {"name": "lakebase_instance_name", "default": settings.lakebase_instance_name},
         {"name": "lakebase_database_name", "default": settings.lakebase_database_name},
         {"name": "lakebase_host", "default": settings.lakebase_host},

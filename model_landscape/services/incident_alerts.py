@@ -20,7 +20,9 @@ from model_landscape.services.table_names import TableNames
 logger = logging.getLogger(__name__)
 
 SEVERITY_LEVELS = {"warning": ("warning", "critical"), "critical": ("critical",)}
-_UPDATE_MASK = "display_name,query_text,warehouse_id,evaluation,schedule,custom_summary,custom_description"
+_UPDATE_MASK = (
+    "display_name,query_text,warehouse_id,evaluation,schedule,custom_summary,custom_description"
+)
 
 
 def _split_csv(value: str) -> tuple[str, ...]:
@@ -96,7 +98,9 @@ ORDER BY CASE severity WHEN 'critical' THEN 0 ELSE 1 END, metric_value DESC
 def build_alert(table_names: TableNames, config: IncidentAlertConfig) -> Any:
     from databricks.sdk.service import sql
 
-    subscriptions = [sql.AlertV2Subscription(destination_id=value) for value in config.destination_ids]
+    subscriptions = [
+        sql.AlertV2Subscription(destination_id=value) for value in config.destination_ids
+    ]
     subscriptions += [sql.AlertV2Subscription(user_email=value) for value in config.emails]
     description_lines = [
         "Open Model Landscape incidents that nobody has acknowledged.",
@@ -119,7 +123,9 @@ def build_alert(table_names: TableNames, config: IncidentAlertConfig) -> Any:
                 subscriptions=subscriptions,
             ),
         ),
-        schedule=sql.CronSchedule(quartz_cron_schedule=config.schedule, timezone_id=config.timezone),
+        schedule=sql.CronSchedule(
+            quartz_cron_schedule=config.schedule, timezone_id=config.timezone
+        ),
         custom_summary="Model Landscape: unacknowledged incidents",
         custom_description="\n".join(description_lines),
     )
@@ -166,7 +172,9 @@ def sync_incident_alert(
 
         workspace_client = WorkspaceClient()
     if not hasattr(workspace_client, "alerts_v2"):
-        raise RuntimeError("Incident alerts need databricks-sdk with the alerts_v2 API; upgrade databricks-sdk.")
+        raise RuntimeError(
+            "Incident alerts need databricks-sdk with the alerts_v2 API; upgrade databricks-sdk."
+        )
     existing = _find_existing_alert(workspace_client, alert.display_name)
     if existing is not None and getattr(existing, "id", None):
         updated = workspace_client.alerts_v2.update_alert(existing.id, alert, _UPDATE_MASK)

@@ -33,8 +33,9 @@ For operators who want the shortest working deployment:
 
 ```bash
 # 1. Build
-uv run pytest
+uv run --extra dev pytest -q tests
 uv build --wheel --out-dir dist
+uv build --wheel --out-dir dist mlflow-lens
 
 # 2. Generate deployable source tree
 uv run python notebooks/prepare_existing_app_source.py \
@@ -78,27 +79,26 @@ databricks apps deploy <app-name> \
 
 ### Track A: bundle-bound existing app
 
-Use when you have `Can manage` on the existing app and SQL warehouse.
+Use when you have `Can manage` on the existing app and SQL warehouse, and
+can grant access to the refresh job. Requires Databricks CLI 1.28.0 or newer.
+
+Set the `BUNDLE_VAR_*` values from [Deploy to a workspace](deploy.md#3-deploy-the-bundle),
+including `BUNDLE_VAR_app_name` set to the existing app's name, then run all three
+commands in the same shell:
 
 ```bash
-databricks bundle deployment bind \
-  -t warehouse_only \
-  --var "app_name=<app-name>" \
-  --var "sql_warehouse_id=<warehouse-id>" \
-  --var "refresh_node_type_id=<node-type>" \
-  --var "control_plane_catalog=<catalog>" \
-  --var "control_plane_schema=<schema>" \
+databricks bundle deployment bind -t warehouse_only --profile <profile> \
   control_plane <app-resource-id>
-
-databricks bundle deploy -t warehouse_only \
-  --var "app_name=<app-name>" \
-  --var "sql_warehouse_id=<warehouse-id>" \
-  --var "refresh_node_type_id=<node-type>" \
-  --var "control_plane_catalog=<catalog>" \
-  --var "control_plane_schema=<schema>"
+databricks bundle deploy -t warehouse_only --profile <profile> &&
+databricks bundle run control_plane -t warehouse_only --profile <profile>
 ```
 
-If this fails with a `sql_warehouse` permission error, switch to Track B.
+The bundle configures the app's warehouse, catalog, schema, and refresh-job ID.
+The development target pauses the hourly schedule; run
+`databricks bundle run refresh_control_plane -t warehouse_only --profile <profile>`
+for manual scheduler pickup.
+
+If this fails with a resource permission error, switch to Track B.
 
 ### Track B: manual deployment (no app-resource management)
 
@@ -107,7 +107,7 @@ This is the recommended path for constrained customer workspaces.
 
 The helper script `notebooks/prepare_existing_app_source.py` generates:
 - `app.yaml` with literal `SQL_WAREHOUSE_ID`
-- `src/` application source
+- `model_landscape/` application source
 - `dist/*.whl` for the refresh job
 - `refresh-job.json` REST API payload for job creation
 

@@ -69,8 +69,8 @@ print(f"✓ {fqn('fraud_test'):<60s} {test_df.count():>7,} rows")
 # MAGIC ## Train three candidates
 # MAGIC
 # MAGIC Each run is enriched with **mlflow-lens**: workspace context, structured
-# MAGIC summary, cost attribution. These tags + artifacts power Model Landscape's
-# MAGIC experiment comparison and the warehouse app.
+# MAGIC summary, and cluster context tags. You can inspect these in the MLflow UI;
+# MAGIC the Model Landscape app lists which mlflow-lens artifacts a linked run has.
 
 # COMMAND ----------
 

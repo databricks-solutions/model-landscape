@@ -31,6 +31,25 @@ under the same version as a tagged GitHub Release
   fails instead of publishing a generation without prior history when the
   generation lookup cannot be read.
 
+### Changed
+
+- Documentation is plain Markdown in the repository, rendered by GitHub:
+  the README is the entry point and `docs/README.md` indexes the guides.
+  Removed MkDocs, the GitHub Pages workflow, and `scripts/deploy_docs.sh`.
+  The panel gallery is now static PNGs (`scripts/build_gallery.py`) and the
+  SDK API reference is generated into `docs/api.md`
+  (`scripts/build_api_docs.py`).
+- Docs now present Model Landscape (the app) and mlflow-lens (the SDK) as
+  separate tools with separate quickstarts. The app lists mlflow-lens
+  artifacts on a discovered run but does not render SDK panels.
+- `cost.log_cost_context` is documented as cluster-ID context tagging only.
+  Neither package computes cost or joins `system.billing.usage`.
+- Removed the unused `GENIE_SPACE_ID` app setting and `genie_space_id`
+  bundle variable.
+- Renamed `docs/model-lens-logo.svg` to `docs/model-landscape-logo.svg`.
+- Added a parity test that keeps the app and SDK copies of
+  `analytics/drift.py` identical.
+
 ## [0.2.0] — 2026-05-27
 
 ### Added
@@ -67,7 +86,7 @@ under the same version as a tagged GitHub Release
   mkdocstrings) + 13-panel interactive Plotly gallery + changelog.
 - **GitHub Pages workflow** (`.github/workflows/docs.yml`) — strict
   build on PRs that touch the docs or SDK source, deploy on push to
-  `main` or `mlflow-lens-v*` tag.
+  `dev`, `main`, or `mlflow-lens-v*` tag.
 - **mlflow-lens GitHub Release workflow**
   (`.github/workflows/mlflow-lens-release.yml`) — on tag push: build
   sdist + wheel, `twine check`, smoke-install in a clean venv, publish

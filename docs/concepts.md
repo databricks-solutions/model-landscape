@@ -2,8 +2,8 @@
 
 > *MLflow logs everything. mlflow-lens explains it.*
 
-mlflow-lens turns metrics into meaning, runs into stories, changes into
-explanations, and costs into attribution. The SDK is a thin overlay on
+mlflow-lens turns metrics into meaning, runs into stories, and changes into
+explanations. The SDK is a thin overlay on
 MLflow — it composes with `mlflow.start_run()`, it never wraps or replaces
 it.
 
@@ -26,7 +26,7 @@ it.
    `schema_version`. Tags use a `lens.` prefix. Unknown fields are
    preserved, not dropped.
 7. **MLflow 3 native.** First-class LoggedModel support; requires
-   `mlflow>=2.10`; never depends on removed APIs.
+   `mlflow-skinny>=2.20`, with compatibility checks for MLflow 2.x and 3.x.
 
 ## What mlflow-lens is *not*
 
@@ -112,7 +112,7 @@ Every payload has this top-level envelope:
 
 ```json
 {
-  "lens_version": "0.1.0",
+  "lens_version": "0.2.0",
   "schema_version": "1",
   "type": "<panel_type>",
   "data": { ... or [...] }
@@ -128,8 +128,8 @@ The shape of `data` is type-specific:
 - **`feature_importance`** — `[ { "feature": str, "importance": float }, ... ]` (sorted desc)
 - **`residuals`** — `{ "test": [{y_pred, residual}, ...], "train": [...], "r2": float }`
 
-…and so on. The mkdocstrings-generated [API pages](api/index.md) document
-each panel's exact return data.
+…and so on. The [API reference](api.md) lists each panel function's signature
+and arguments.
 
 ## Tags
 
@@ -137,7 +137,7 @@ When `log=True`, mlflow-lens sets a few tags on the run so panels are
 discoverable without listing the full artifact tree:
 
 ```
-lens.version             # SDK version (e.g. "0.1.0")
+lens.version             # SDK version (e.g. "0.2.0")
 lens.panel.<type>        # "true" if JSON panel artifact exists
 lens.figure.<type>       # "true" if HTML figure artifact exists
 ```
