@@ -125,12 +125,14 @@ class MLflowDiscoveryService:
         warnings: list[str] = []
         try:
             experiment = self._client.get_experiment_by_name(experiment_name_or_id)
-        except Exception:
+        except Exception as error:
+            logger.debug("MLflow experiment lookup by name failed for %s: %s", experiment_name_or_id, error)
             experiment = None
         if experiment is None:
             try:
                 experiment = self._client.get_experiment(experiment_name_or_id)
-            except Exception:
+            except Exception as error:
+                logger.debug("MLflow experiment lookup by id failed for %s: %s", experiment_name_or_id, error)
                 experiment = None
         if experiment is None:
             return MLflowDiscovery(warnings=(f"MLflow experiment {experiment_name_or_id!r} was not found.",))
@@ -217,7 +219,8 @@ class MLflowDiscoveryService:
         if run_id:
             try:
                 run = self._client.get_run(run_id)
-            except Exception:
+            except Exception as error:
+                logger.warning("Could not load MLflow run %s: %s", run_id, error)
                 run = None
 
         experiment_name = None
@@ -226,7 +229,8 @@ class MLflowDiscoveryService:
             try:
                 experiment = self._client.get_experiment(experiment_id)
                 experiment_name = _normalize(getattr(experiment, "name", None)) or None
-            except Exception:
+            except Exception as error:
+                logger.warning("Could not load MLflow experiment %s: %s", experiment_id, error)
                 experiment_name = None
 
         return MLflowDiscovery(
@@ -254,7 +258,8 @@ class MLflowDiscoveryService:
     def _signature_feature_columns_for_uri(self, model_uri: str) -> tuple[str, ...]:
         try:
             model_info = self._mlflow.models.get_model_info(model_uri)
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read MLflow model signature for %s: %s", model_uri, error)
             return ()
         signature = getattr(model_info, "signature", None)
         if signature is None:

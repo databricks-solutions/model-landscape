@@ -25,6 +25,7 @@ from model_landscape.domain.performance_metrics import default_performance_metri
 from model_landscape.services.class_filters import NEGATIVE_CLASS_TOKENS, POSITIVE_CLASS_TOKENS, supports_binary_class_filters
 from model_landscape.services.control_plane import (
     ControlPlaneRepository,
+    _is_not_found_error,
     _resolve_source_labels_join_col,
 )
 from model_landscape.services.incidents import build_incident_history, build_incidents
@@ -1093,7 +1094,10 @@ class SparkRefreshRepository(ControlPlaneRepository):
             )
             rows = list(_iter_local_rows(frame))
         except Exception as error:
-            logger.warning("Could not read existing comparison windows: %s", error)
+            # Unreadable (not missing) window keys would make every window look
+            # new and trigger a full recompute, so only tolerate a missing table.
+            if not _is_not_found_error(error):
+                raise
             rows = []
         if not rows:
             try:
@@ -1112,7 +1116,10 @@ class SparkRefreshRepository(ControlPlaneRepository):
                     .distinct()
                 ))
             except Exception as error:
-                logger.warning("Could not read existing comparison windows: %s", error)
+                # Unreadable (not missing) window keys would make every window look
+                # new and trigger a full recompute, so only tolerate a missing table.
+                if not _is_not_found_error(error):
+                    raise
                 rows = []
         return {
             (
@@ -1139,8 +1146,12 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 .limit(1)
             ))
         except Exception as error:
-            logger.warning("Could not read latest published generation for %s: %s", model_key, error)
-            return None
+            # A transient failure here must not look like "no prior generation":
+            # append_refresh_result would then publish a generation without the
+            # previous windows and the app would lose its history.
+            if _is_not_found_error(error):
+                return None
+            raise
         if not rows:
             return None
         generation_id = str(rows[0].get("generation_id") or "").strip()

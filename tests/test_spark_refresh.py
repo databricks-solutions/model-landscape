@@ -947,3 +947,35 @@ def test_spark_refresh_repository_append_refresh_result_clears_recovered_inciden
     assert repository.rewritten == ["payments_risk_v1"]
     assert repository.synced is True
     assert repository.replaced_bin_specs == [("payments_risk_v1", {"amount": (0.0, 2.0, 4.0)})]
+
+
+def _unreadable_repository(message: str):
+    repository = SparkRefreshRepository.__new__(SparkRefreshRepository)
+    repository._table_names = TableNames("model_observability", "control_plane")
+
+    def _read_table(table_name: str):
+        raise Exception(message)
+
+    repository._read_table = _read_table
+    return repository
+
+
+def test_latest_generation_lookup_raises_on_permission_error() -> None:
+    repository = _unreadable_repository("[PERMISSION_DENIED] User does not have SELECT on refresh_runs")
+
+    with pytest.raises(Exception, match="PERMISSION_DENIED"):
+        repository.get_latest_published_generation_id("model-a")
+
+
+def test_latest_generation_lookup_returns_none_when_table_missing() -> None:
+    repository = _unreadable_repository("[TABLE_OR_VIEW_NOT_FOUND] The table or view `refresh_runs` cannot be found")
+
+    assert repository.get_latest_published_generation_id("model-a") is None
+
+
+def test_existing_window_keys_raise_on_unreadable_windows(monkeypatch) -> None:
+    repository = _unreadable_repository("[INTERNAL_ERROR] warehouse unavailable")
+    monkeypatch.setattr(repository, "get_latest_published_generation_id", lambda model_key: "gen-1")
+
+    with pytest.raises(Exception, match="INTERNAL_ERROR"):
+        repository.get_existing_window_keys("model-a")
