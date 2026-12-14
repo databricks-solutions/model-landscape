@@ -120,7 +120,7 @@ def _safe_json_dict(value: Any) -> dict[str, Any]:
         return {}
     try:
         loaded = json.loads(text)
-    except Exception:
+    except (TypeError, ValueError):
         return {}
     if not isinstance(loaded, dict):
         return {}
@@ -205,6 +205,24 @@ def _aggregate_quality_summary_rows(model_key: str, rows: list[dict[str, Any]], 
         "null_rates": json.dumps(null_rates),
         "computed_at": computed_at,
     }]
+
+
+_NOT_FOUND_ERROR_TOKENS = (
+    "SCHEMA_NOT_FOUND",
+    "CATALOG_NOT_FOUND",
+    "NO_SUCH_CATALOG",
+    "TABLE_OR_VIEW_NOT_FOUND",
+)
+
+
+def _is_not_found_error(error: Exception) -> bool:
+    """True when a SHOW/DESCRIBE failed because the parent object is missing.
+
+    Permission errors and transient failures return False so callers raise
+    them instead of treating them as "does not exist".
+    """
+    message = str(error).upper()
+    return any(token in message for token in _NOT_FOUND_ERROR_TOKENS)
 
 
 def _is_field_already_exists_error(error: Exception) -> bool:
@@ -319,8 +337,10 @@ class ControlPlaneRepository:
             schemas = self._warehouse.query(
                 f"SHOW SCHEMAS IN {self._table_names.catalog} LIKE '{schema_name}'"
             )
-        except Exception:
-            return False
+        except Exception as error:
+            if _is_not_found_error(error):
+                return False
+            raise
         return not schemas.empty
 
     def _table_exists(self, table_name: str) -> bool:
@@ -329,8 +349,10 @@ class ControlPlaneRepository:
             tables = self._warehouse.query(
                 f"SHOW TABLES IN {self._table_names.namespace} LIKE '{table_basename}'"
             )
-        except Exception:
-            return False
+        except Exception as error:
+            if _is_not_found_error(error):
+                return False
+            raise
         return not tables.empty
 
     def _ensure_schema_exists(self) -> None:
@@ -379,7 +401,8 @@ class ControlPlaneRepository:
     def _ensure_table_columns(self, table_name: str, migration_columns: dict[str, str]) -> None:
         try:
             existing = self._existing_table_columns(table_name, cache=False)
-        except Exception:
+        except Exception as error:
+            logger.warning("Skipping column migration for %s; could not read columns: %s", table_name, error)
             return
         for column_name, data_type in migration_columns.items():
             normalized_name = column_name.strip().lower()
@@ -539,7 +562,8 @@ class ControlPlaneRepository:
     def _queue_missing_daily_label_metric_backfills(self) -> None:
         try:
             configs = self.list_monitor_configs(status="active")
-        except Exception:
+        except Exception as error:
+            logger.warning("Skipping daily label metric backfill queue; could not list active monitors: %s", error)
             return
         if not configs:
             return
@@ -553,7 +577,8 @@ class ControlPlaneRepository:
                 continue
             try:
                 needs_backfill = self._monitor_needs_daily_label_metric_backfill(config.model_key)
-            except Exception:
+            except Exception as error:
+                logger.warning("Could not check daily label metric backfill for %s: %s", config.model_key, error)
                 continue
             if not needs_backfill:
                 continue
@@ -1982,7 +2007,8 @@ class ControlPlaneRepository:
                 """,
                 tuple(comparison_params),
             )
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read comparison windows; continuing without them: %s", error)
             frame = pd.DataFrame()
         if frame.empty:
             drift_filters = ["model_key = %s"]
@@ -2710,7 +2736,7 @@ class ControlPlaneRepository:
                 continue
             try:
                 loaded = json.loads(_as_text(row.get("edges_json")))
-            except Exception:
+            except (TypeError, ValueError):
                 continue
             if not isinstance(loaded, list):
                 continue
