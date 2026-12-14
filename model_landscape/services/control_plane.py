@@ -19,6 +19,7 @@ from model_landscape.domain.models import (
     RefreshResult,
 )
 from model_landscape.services.class_filters import NEGATIVE_CLASS_TOKENS, POSITIVE_CLASS_TOKENS
+from model_landscape.services.incident_triage import validate_action as validate_incident_action
 from model_landscape.services.lakebase import LakebaseConnection, LakebaseReadModel
 from model_landscape.services.schema import (
     comparison_window_migration_columns,
@@ -125,7 +126,7 @@ def _safe_json_dict(value: Any) -> dict[str, Any]:
         return {}
     try:
         loaded = json.loads(text)
-    except Exception:
+    except (TypeError, ValueError):
         return {}
     if not isinstance(loaded, dict):
         return {}
@@ -225,6 +226,25 @@ def _aggregate_quality_summary_rows(
             "computed_at": computed_at,
         }
     ]
+
+
+_NOT_FOUND_ERROR_TOKENS = (
+    "SCHEMA_NOT_FOUND",
+    "CATALOG_NOT_FOUND",
+    "NO_SUCH_CATALOG",
+    "TABLE_OR_VIEW_NOT_FOUND",
+    "TABLE OR VIEW NOT FOUND",
+)
+
+
+def _is_not_found_error(error: Exception) -> bool:
+    """True when a SHOW/DESCRIBE failed because the parent object is missing.
+
+    Permission errors and transient failures return False so callers raise
+    them instead of treating them as "does not exist".
+    """
+    message = str(error).upper()
+    return any(token in message for token in _NOT_FOUND_ERROR_TOKENS)
 
 
 def _is_field_already_exists_error(error: Exception) -> bool:
@@ -341,8 +361,10 @@ class ControlPlaneRepository:
             schemas = self._warehouse.query(
                 f"SHOW SCHEMAS IN {self._table_names.catalog} LIKE '{schema_name}'"
             )
-        except Exception:
-            return False
+        except Exception as error:
+            if _is_not_found_error(error):
+                return False
+            raise
         return not schemas.empty
 
     def _table_exists(self, table_name: str) -> bool:
@@ -351,8 +373,10 @@ class ControlPlaneRepository:
             tables = self._warehouse.query(
                 f"SHOW TABLES IN {self._table_names.namespace} LIKE '{table_basename}'"
             )
-        except Exception:
-            return False
+        except Exception as error:
+            if _is_not_found_error(error):
+                return False
+            raise
         return not tables.empty
 
     def _ensure_schema_exists(self) -> None:
@@ -401,7 +425,10 @@ class ControlPlaneRepository:
     def _ensure_table_columns(self, table_name: str, migration_columns: dict[str, str]) -> None:
         try:
             existing = self._existing_table_columns(table_name, cache=False)
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "Skipping column migration for %s; could not read columns: %s", table_name, error
+            )
             return
         for column_name, data_type in migration_columns.items():
             normalized_name = column_name.strip().lower()
@@ -567,7 +594,11 @@ class ControlPlaneRepository:
     def _queue_missing_daily_label_metric_backfills(self) -> None:
         try:
             configs = self.list_monitor_configs(status="active")
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "Skipping daily label metric backfill queue; could not list active monitors: %s",
+                error,
+            )
             return
         if not configs:
             return
@@ -581,7 +612,12 @@ class ControlPlaneRepository:
                 continue
             try:
                 needs_backfill = self._monitor_needs_daily_label_metric_backfill(config.model_key)
-            except Exception:
+            except Exception as error:
+                logger.warning(
+                    "Could not check daily label metric backfill for %s: %s",
+                    config.model_key,
+                    error,
+                )
                 continue
             if not needs_backfill:
                 continue
@@ -1072,6 +1108,7 @@ class ControlPlaneRepository:
             self._table_names.performance_bin_specs,
             self._table_names.incidents,
             self._table_names.incident_history,
+            self._table_names.incident_actions,
             self._table_names.monitor_configs,
         )
         statements = [
@@ -2168,7 +2205,11 @@ class ControlPlaneRepository:
                 """,
                 tuple(comparison_params),
             )
-        except Exception:
+        except Exception as error:
+            # Fall back to drift_metrics only when comparison_windows is missing;
+            # other failures must not make every window look new.
+            if not _is_not_found_error(error):
+                raise
             frame = pd.DataFrame()
         if frame.empty:
             drift_filters = ["model_key = %s"]
@@ -2906,7 +2947,7 @@ class ControlPlaneRepository:
                 continue
             try:
                 loaded = json.loads(_as_text(row.get("edges_json")))
-            except Exception:
+            except (TypeError, ValueError):
                 continue
             if not isinstance(loaded, list):
                 continue
@@ -3670,6 +3711,140 @@ class ControlPlaneRepository:
                 "observed_at": _as_text(row.get("observed_at")),
             }
         return state
+
+    def get_open_incident_episodes(self) -> dict[tuple[str, str, str], str]:
+        """Map each open incident key to the window_end of its latest ``opened`` event."""
+        frame = self._warehouse.query(
+            f"""
+            WITH latest_published AS (
+                SELECT model_key, generation_id
+                FROM (
+                    SELECT
+                        model_key,
+                        generation_id,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY model_key
+                            ORDER BY published_at DESC, completed_at DESC, started_at DESC
+                        ) AS row_num
+                    FROM {self._table_names.refresh_runs}
+                    WHERE generation_id IS NOT NULL
+                      AND generation_id <> ''
+                      AND published_at IS NOT NULL
+                ) ranked_generations
+                WHERE row_num = 1
+            ),
+            open_incidents AS (
+                SELECT incidents.model_key, incidents.feature_name, incidents.metric_name, incidents.window_end
+                FROM {self._table_names.incidents} incidents
+                INNER JOIN latest_published published
+                    ON incidents.model_key = published.model_key
+                   AND incidents.source_run_id = published.generation_id
+                WHERE incidents.status = 'open'
+            ),
+            opened_events AS (
+                SELECT history.model_key, history.feature_name, history.metric_name, MAX(history.window_end) AS episode_window_end
+                FROM {self._table_names.incident_history} history
+                INNER JOIN latest_published published
+                    ON history.model_key = published.model_key
+                   AND history.source_run_id = published.generation_id
+                WHERE history.event_type = 'opened'
+                GROUP BY history.model_key, history.feature_name, history.metric_name
+            )
+            SELECT
+                o.model_key,
+                o.feature_name,
+                o.metric_name,
+                CAST(COALESCE(e.episode_window_end, o.window_end) AS STRING) AS episode_window_end
+            FROM open_incidents o
+            LEFT JOIN opened_events e
+                ON o.model_key = e.model_key
+               AND o.feature_name = e.feature_name
+               AND o.metric_name = e.metric_name
+            """
+        )
+        if frame.empty:
+            return {}
+        return {
+            (
+                _as_text(row.get("model_key")),
+                _as_text(row.get("feature_name")),
+                _as_text(row.get("metric_name")),
+            ): _as_text(row.get("episode_window_end"))[:10]
+            for _, row in frame.iterrows()
+        }
+
+    def get_incident_actions(self) -> list[dict[str, Any]]:
+        try:
+            frame = self._warehouse.query(
+                f"""
+                SELECT
+                    action_id,
+                    model_key,
+                    feature_name,
+                    metric_name,
+                    CAST(episode_window_end AS STRING) AS episode_window_end,
+                    action,
+                    assignee,
+                    note,
+                    actor,
+                    CAST(created_at AS STRING) AS created_at
+                FROM {self._table_names.incident_actions}
+                ORDER BY created_at
+                """
+            )
+        except Exception as error:
+            # Deployments that have not re-run setup since this table was added.
+            if _is_not_found_error(error):
+                return []
+            raise
+        if frame.empty:
+            return []
+        return [row.to_dict() for _, row in frame.iterrows()]
+
+    def record_incident_action(
+        self,
+        *,
+        model_key: str,
+        feature_name: str,
+        metric_name: str,
+        episode_window_end: str,
+        action: str,
+        actor: str,
+        assignee: str = "",
+        note: str = "",
+    ) -> str:
+        validate_incident_action(action, assignee=assignee, note=note)
+        if not episode_window_end:
+            raise ValueError(
+                "Incident episode is unknown; reload the Incidents page and try again."
+            )
+        action_id = uuid4().hex
+        statement = f"""
+            INSERT INTO {self._table_names.incident_actions}
+                (action_id, model_key, feature_name, metric_name, episode_window_end, action, assignee, note, actor, created_at)
+            VALUES (%s, %s, %s, %s, CAST(%s AS DATE), %s, %s, %s, %s, current_timestamp())
+        """
+        params = (
+            action_id,
+            model_key,
+            feature_name,
+            metric_name,
+            episode_window_end[:10],
+            action,
+            assignee.strip(),
+            note.strip(),
+            actor.strip() or "unknown",
+        )
+        try:
+            self._warehouse.execute_params(statement, params)
+        except Exception as error:
+            if not _is_not_found_error(error):
+                raise
+            # The INSERT failed before writing anything, so retrying once
+            # after creating the table cannot duplicate the action.
+            self._warehouse.execute(ddl(self._table_names)["incident_actions"])
+            self._warehouse.execute_params(statement, params)
+        return action_id
 
     def _get_monitor_summary_from_warehouse(self) -> pd.DataFrame:
         return self._warehouse.query(

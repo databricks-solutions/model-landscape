@@ -69,15 +69,46 @@ class WarehouseConnection:
         return self._conn
 
     def _retry(self, fn):
+        """Run a read-only statement, reconnecting and retrying once on failure.
+
+        Only use this for statements that are safe to run twice (SELECT,
+        SHOW, DESCRIBE). Writes go through ``_run_once``.
+        """
         try:
             conn = self._get_connection()
             with conn.cursor() as cursor:
                 return fn(cursor)
-        except Exception:
+        except Exception as error:
+            logger.warning("SQL read failed, reconnecting and retrying once: %s", error)
             self._conn = None
             conn = self._get_connection()
             with conn.cursor() as cursor:
                 return fn(cursor)
+
+    def _run_once(self, fn):
+        """Run a write statement without retrying it.
+
+        A failed INSERT/MERGE/UPDATE may already have been applied on the
+        warehouse before the client saw the error, so replaying it could
+        duplicate rows. Failures to open a connection or cursor are retried
+        because the statement has not been sent yet.
+        """
+        try:
+            conn = self._get_connection()
+            cursor_cm = conn.cursor()
+        except Exception as error:
+            logger.warning("SQL connection failed before write, reconnecting: %s", error)
+            self._conn = None
+            conn = self._get_connection()
+            cursor_cm = conn.cursor()
+        try:
+            with cursor_cm as cursor:
+                return fn(cursor)
+        except Exception:
+            # Drop a possibly broken connection so the next call reconnects,
+            # but surface the error instead of replaying the write.
+            self._conn = None
+            raise
 
     def _to_dataframe(self, cursor) -> pd.DataFrame:
         if cursor.description is None:
@@ -132,12 +163,12 @@ class WarehouseConnection:
         return self._retry(run)
 
     def execute(self, sql: str) -> None:
-        self._retry(lambda cursor: cursor.execute(sql))
+        self._run_once(lambda cursor: cursor.execute(sql))
         self._invalidate_cache()
 
     def execute_params(self, sql: str, params: tuple) -> None:
         resolved_sql, resolved = self._resolve_params(sql, params)
-        self._retry(lambda cursor: cursor.execute(resolved_sql, parameters=resolved))
+        self._run_once(lambda cursor: cursor.execute(resolved_sql, parameters=resolved))
         self._invalidate_cache()
 
     def execute_atomic_params(self, sql_body: str, params: tuple = ()) -> None:
@@ -161,7 +192,7 @@ class WarehouseConnection:
                     names.append(f":{key}")
                 placeholders.append("(" + ", ".join(names) + ")")
             sql = f"{insert_template} {', '.join(placeholders)}"
-            self._retry(
+            self._run_once(
                 lambda cursor, statement=sql, parameters=param_dict: cursor.execute(
                     statement, parameters=parameters
                 )

@@ -393,6 +393,20 @@ def ddl(table_names: TableNames) -> dict[str, str]:
                 source_run_id STRING
             ) USING DELTA
         """.strip(),
+        "incident_actions": f"""
+            CREATE TABLE IF NOT EXISTS {table_names.incident_actions} (
+                action_id STRING,
+                model_key STRING,
+                feature_name STRING,
+                metric_name STRING,
+                episode_window_end DATE,
+                action STRING,
+                assignee STRING,
+                note STRING,
+                actor STRING,
+                created_at TIMESTAMP
+            ) USING DELTA
+        """.strip(),
         "refresh_runs": f"""
             CREATE TABLE IF NOT EXISTS {table_names.refresh_runs} (
                 run_id STRING,

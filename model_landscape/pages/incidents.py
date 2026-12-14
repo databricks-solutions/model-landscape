@@ -51,6 +51,7 @@ def layout():
                                 options=[
                                     {"label": "All", "value": "all"},
                                     {"label": "Open", "value": "open"},
+                                    {"label": "Open, unacknowledged", "value": "unacknowledged"},
                                     {"label": "Recovered", "value": "recovered"},
                                 ],
                                 value="all",
@@ -73,6 +74,8 @@ def layout():
                 ],
                 className="g-3 mb-4",
             ),
+            dcc.Store(id="incidents-triage-token", data=0),
+            html.Div(id="incidents-triage-status"),
             dcc.Loading(type="default", children=html.Div(id="incidents-page-body")),
         ]
     )

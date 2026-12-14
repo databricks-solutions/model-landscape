@@ -1052,6 +1052,7 @@ def test_ensure_control_plane_skips_create_when_schema_and_tables_already_exist(
         "model_observability.control_plane.performance_bin_specs",
         "model_observability.control_plane.incidents",
         "model_observability.control_plane.incident_history",
+        "model_observability.control_plane.incident_actions",
         "model_observability.control_plane.refresh_runs",
         "model_observability.control_plane.comparison_windows",
         "model_observability.control_plane.monitor_runtime_state",
@@ -3385,3 +3386,197 @@ def test_summary_and_incidents_fall_back_to_warehouse_when_lakebase_projection_i
 
     assert summary.iloc[0]["max_psi"] == 0.34
     assert incidents.iloc[0]["severity"] == "critical"
+
+
+def test_schema_permission_denied_is_raised_not_treated_as_missing() -> None:
+    class _DeniedWarehouse(FakeWarehouse):
+        def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
+            if sql.startswith("SHOW SCHEMAS IN"):
+                raise Exception(
+                    "[PERMISSION_DENIED] User does not have USE CATALOG on model_observability"
+                )
+            return super().query(sql, cache=cache)
+
+    warehouse = _DeniedWarehouse()
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    with pytest.raises(Exception, match="PERMISSION_DENIED"):
+        repository.ensure_control_plane()
+
+    assert not any("CREATE SCHEMA IF NOT EXISTS" in sql for sql in warehouse.executed)
+
+
+def test_table_permission_denied_is_raised_not_treated_as_missing() -> None:
+    class _DeniedWarehouse(FakeWarehouse):
+        def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
+            if sql.startswith("SHOW TABLES IN"):
+                raise Exception(
+                    "[PERMISSION_DENIED] User does not have USE SCHEMA on control_plane"
+                )
+            return super().query(sql, cache=cache)
+
+    warehouse = _DeniedWarehouse()
+    warehouse.schema_exists = True
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    with pytest.raises(Exception, match="PERMISSION_DENIED"):
+        repository.ensure_control_plane()
+
+    assert not any("CREATE TABLE IF NOT EXISTS" in sql for sql in warehouse.executed)
+
+
+def test_missing_schema_error_on_show_tables_is_treated_as_missing() -> None:
+    class _MissingSchemaWarehouse(FakeWarehouse):
+        def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
+            if sql.startswith("SHOW TABLES IN") and not self.existing_tables:
+                raise Exception("[SCHEMA_NOT_FOUND] The schema `control_plane` cannot be found")
+            return super().query(sql, cache=cache)
+
+    warehouse = _MissingSchemaWarehouse()
+    warehouse.schema_exists = True
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    repository.ensure_control_plane()
+
+    assert any("CREATE TABLE IF NOT EXISTS" in sql for sql in warehouse.executed)
+
+
+def test_existing_window_keys_raise_when_comparison_windows_unreadable(monkeypatch) -> None:
+    class _BrokenWarehouse(FakeWarehouse):
+        def query_params(self, sql: str, params: tuple) -> pd.DataFrame:
+            if "comparison_windows" in sql and "SELECT DISTINCT" in sql:
+                raise Exception(
+                    "[PERMISSION_DENIED] User does not have SELECT on comparison_windows"
+                )
+            return super().query_params(sql, params)
+
+    repository = ControlPlaneRepository(
+        warehouse=_BrokenWarehouse(), table_names=TableNames("model_observability", "control_plane")
+    )
+    monkeypatch.setattr(repository, "get_latest_published_generation_id", lambda model_key: "gen-1")
+
+    with pytest.raises(Exception, match="PERMISSION_DENIED"):
+        repository.get_existing_window_keys("model-a")
+
+
+def test_record_incident_action_inserts_one_row() -> None:
+    warehouse = FakeWarehouse()
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    action_id = repository.record_incident_action(
+        model_key="fraud",
+        feature_name="amount",
+        metric_name="psi",
+        episode_window_end="2026-01-21",
+        action="assign",
+        actor="a@x.com",
+        assignee=" b@x.com ",
+    )
+
+    inserts = [
+        (sql, params)
+        for sql, params in warehouse.executed_params
+        if "INSERT INTO model_observability.control_plane.incident_actions" in sql
+    ]
+    assert len(inserts) == 1
+    assert inserts[0][1] == (
+        action_id,
+        "fraud",
+        "amount",
+        "psi",
+        "2026-01-21",
+        "assign",
+        "b@x.com",
+        "",
+        "a@x.com",
+    )
+
+
+def test_record_incident_action_creates_missing_table_then_inserts() -> None:
+    class _NoActionsTable(FakeWarehouse):
+        def __init__(self) -> None:
+            super().__init__()
+            self.created = False
+
+        def execute(self, sql: str) -> None:
+            if (
+                "CREATE TABLE IF NOT EXISTS model_observability.control_plane.incident_actions"
+                in sql
+            ):
+                self.created = True
+            super().execute(sql)
+
+        def execute_params(self, sql: str, params: tuple) -> None:
+            if "incident_actions" in sql and not self.created:
+                raise Exception("[TABLE_OR_VIEW_NOT_FOUND] incident_actions cannot be found")
+            super().execute_params(sql, params)
+
+    warehouse = _NoActionsTable()
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    repository.record_incident_action(
+        model_key="fraud",
+        feature_name="amount",
+        metric_name="psi",
+        episode_window_end="2026-01-21",
+        action="acknowledge",
+        actor="a@x.com",
+    )
+
+    assert warehouse.created
+    assert sum("incident_actions" in sql for sql, _ in warehouse.executed_params) == 1
+
+
+def test_record_incident_action_rejects_invalid_action() -> None:
+    repository = ControlPlaneRepository(
+        warehouse=FakeWarehouse(), table_names=TableNames("model_observability", "control_plane")
+    )
+
+    with pytest.raises(ValueError, match="Enter an assignee"):
+        repository.record_incident_action(
+            model_key="fraud",
+            feature_name="amount",
+            metric_name="psi",
+            episode_window_end="2026-01-21",
+            action="assign",
+            actor="a@x.com",
+        )
+
+
+def test_get_incident_actions_returns_empty_when_table_missing() -> None:
+    class _NoActionsTable(FakeWarehouse):
+        def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
+            if "FROM model_observability.control_plane.incident_actions" in sql:
+                raise Exception("[TABLE_OR_VIEW_NOT_FOUND] incident_actions cannot be found")
+            return super().query(sql, cache=cache)
+
+    repository = ControlPlaneRepository(
+        warehouse=_NoActionsTable(), table_names=TableNames("model_observability", "control_plane")
+    )
+
+    assert repository.get_incident_actions() == []
+
+
+def test_delete_monitor_removes_incident_actions(monkeypatch) -> None:
+    warehouse = FakeWarehouse()
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("main", "control_plane")
+    )
+    monkeypatch.setattr(repository, "_monitor_exists", lambda model_key: True)
+
+    repository.delete_monitor("fraud")
+
+    assert any(
+        "DELETE FROM main.control_plane.incident_actions WHERE model_key = %s" in sql
+        for sql, _ in warehouse.executed_atomic_params
+    )

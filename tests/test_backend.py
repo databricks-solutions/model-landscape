@@ -3106,3 +3106,91 @@ def test_get_incidents_data_enriches_rows_with_monitor_names() -> None:
     assert incidents["open_incidents"].iloc[0]["display_name"] == "Fraud Model Demo"
     assert incidents["open_incidents"].iloc[0]["status"] == "open"
     assert incidents["history"].iloc[0]["display_name"] == "Fraud Model Demo"
+
+
+def _incident_repository(**overrides):
+    base = dict(
+        _warehouse=_FakeWarehouse(),
+        list_monitor_configs=lambda status=None: [],
+        get_open_incidents=lambda: pd.DataFrame(
+            [
+                {
+                    "model_key": "fraud",
+                    "feature_name": "amount",
+                    "metric_name": "psi",
+                    "severity": "critical",
+                    "metric_value": 0.22,
+                    "window_end": "2026-01-23",
+                    "observed_at": "2026-01-23T10:00:00",
+                },
+                {
+                    "model_key": "fraud",
+                    "feature_name": "region",
+                    "metric_name": "js_divergence",
+                    "severity": "warning",
+                    "metric_value": 0.12,
+                    "window_end": "2026-01-23",
+                    "observed_at": "2026-01-23T10:00:00",
+                },
+            ]
+        ),
+        get_recent_incident_history_all=lambda limit=50: [],
+        get_open_incident_episodes=lambda: {
+            ("fraud", "amount", "psi"): "2026-01-21",
+            ("fraud", "region", "js_divergence"): "2026-01-23",
+        },
+        get_incident_actions=lambda: [
+            {
+                "action_id": "1",
+                "model_key": "fraud",
+                "feature_name": "amount",
+                "metric_name": "psi",
+                "episode_window_end": "2026-01-21",
+                "action": "acknowledge",
+                "actor": "a@x.com",
+                "created_at": "2026-01-22 09:00:00",
+            },
+            {
+                "action_id": "2",
+                "model_key": "fraud",
+                "feature_name": "amount",
+                "metric_name": "psi",
+                "episode_window_end": "2026-01-21",
+                "action": "assign",
+                "assignee": "b@x.com",
+                "actor": "a@x.com",
+                "created_at": "2026-01-22 09:01:00",
+            },
+        ],
+    )
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def test_get_incidents_data_attaches_triage_state() -> None:
+    backend = DashboardBackend(repository=_with_published_generation(_incident_repository()))
+
+    incidents = backend.get_incidents_data(limit_history=20)
+    frame = incidents["open_incidents"].set_index("feature_name")
+
+    assert incidents["triage_error"] is None
+    assert bool(frame.loc["amount", "acknowledged"]) is True
+    assert frame.loc["amount", "acknowledged_by"] == "a@x.com"
+    assert frame.loc["amount", "assignee"] == "b@x.com"
+    assert frame.loc["amount", "episode_window_end"] == "2026-01-21"
+    assert bool(frame.loc["region", "acknowledged"]) is False
+    assert frame.loc["region", "assignee"] == ""
+
+
+def test_get_incidents_data_still_returns_incidents_when_triage_unreadable() -> None:
+    def _broken():
+        raise RuntimeError("[PERMISSION_DENIED] incident_actions")
+
+    backend = DashboardBackend(
+        repository=_with_published_generation(_incident_repository(get_incident_actions=_broken))
+    )
+
+    incidents = backend.get_incidents_data(limit_history=20)
+
+    assert len(incidents["open_incidents"]) == 2
+    assert "PERMISSION_DENIED" in incidents["triage_error"]

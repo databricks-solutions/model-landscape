@@ -10,6 +10,25 @@ under the same version as a tagged GitHub Release
 
 ## [Unreleased]
 
+### Added
+
+- **Incident triage** on the `Incidents` page: acknowledge, assign, and add
+  notes to open incidents. Actions are stored in a new append-only
+  `incident_actions` control-plane table, attributed to the signed-in app user,
+  and scoped to the incident's current episode. A new "Open, unacknowledged"
+  status filter and an unacknowledged count on the summary card.
+
+### Fixed
+
+- The `Incidents` page "Recovered" status filter now matches recovered
+  lifecycle rows (previously it matched nothing).
+- Warehouse writes are no longer replayed after a failure, setup surfaces
+  permission errors instead of treating them as missing objects, and refresh
+  fails instead of publishing a generation without prior history when the
+  generation lookup cannot be read.
+
+### Changed
+
 - Documentation is plain Markdown in the repository, rendered by GitHub:
   the README is the entry point and `docs/README.md` indexes the guides.
   Removed MkDocs, the GitHub Pages workflow, and `scripts/deploy_docs.sh`.
