@@ -90,8 +90,8 @@ def test_pre_commit_freezes_every_uv_command(hook_repo, failure_at):
     calls = (hook_repo / "uv-calls").read_text().splitlines()
     expected = [
         "run --frozen --quiet --extra dev ruff --version",
-        "run --frozen --quiet --extra dev ruff check --fix --exit-non-zero-on-fix example.py",
-        "run --frozen --quiet --extra dev ruff format --check example.py",
+        "run --frozen --quiet --extra dev ruff check --force-exclude --fix --exit-non-zero-on-fix example.py",
+        "run --frozen --quiet --extra dev ruff format --force-exclude --check example.py",
     ]
     assert calls == expected[: failure_at or 3]
     assert lock.read_text() == "original lockfile\n"
