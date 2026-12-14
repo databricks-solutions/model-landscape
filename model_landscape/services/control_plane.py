@@ -212,6 +212,7 @@ _NOT_FOUND_ERROR_TOKENS = (
     "CATALOG_NOT_FOUND",
     "NO_SUCH_CATALOG",
     "TABLE_OR_VIEW_NOT_FOUND",
+    "TABLE OR VIEW NOT FOUND",
 )
 
 
@@ -2008,7 +2009,10 @@ class ControlPlaneRepository:
                 tuple(comparison_params),
             )
         except Exception as error:
-            logger.warning("Could not read comparison windows; continuing without them: %s", error)
+            # Fall back to drift_metrics only when comparison_windows is missing;
+            # other failures must not make every window look new.
+            if not _is_not_found_error(error):
+                raise
             frame = pd.DataFrame()
         if frame.empty:
             drift_filters = ["model_key = %s"]

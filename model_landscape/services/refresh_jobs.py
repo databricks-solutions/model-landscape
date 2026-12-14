@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from model_landscape.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class RefreshJobConfigError(RuntimeError):
@@ -241,7 +244,8 @@ def _quartz_interval_hours(expression: str) -> int | None:
 def _principal_candidates(workspace_client) -> tuple[set[str], str | None]:
     try:
         identity = workspace_client.current_user.me()
-    except Exception:
+    except Exception as error:
+        logger.warning("Could not resolve current principal for refresh workflow permissions: %s", error)
         return set(), "Could not verify the current app principal against refresh workflow permissions."
 
     principal_candidates = {
@@ -261,7 +265,8 @@ def _job_permission_levels(workspace_client, job_id: int) -> tuple[set[str] | No
 
     try:
         permissions = workspace_client.jobs.get_permissions(str(job_id))
-    except Exception:
+    except Exception as error:
+        logger.warning("Could not read refresh workflow permissions for job %s: %s", job_id, error)
         return None, "Could not read refresh workflow permissions."
 
     for acl in getattr(permissions, "access_control_list", None) or []:

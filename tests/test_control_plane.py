@@ -3066,3 +3066,17 @@ def test_missing_schema_error_on_show_tables_is_treated_as_missing() -> None:
     repository.ensure_control_plane()
 
     assert any("CREATE TABLE IF NOT EXISTS" in sql for sql in warehouse.executed)
+
+
+def test_existing_window_keys_raise_when_comparison_windows_unreadable(monkeypatch) -> None:
+    class _BrokenWarehouse(FakeWarehouse):
+        def query_params(self, sql: str, params: tuple) -> pd.DataFrame:
+            if "comparison_windows" in sql and "SELECT DISTINCT" in sql:
+                raise Exception("[PERMISSION_DENIED] User does not have SELECT on comparison_windows")
+            return super().query_params(sql, params)
+
+    repository = ControlPlaneRepository(warehouse=_BrokenWarehouse(), table_names=TableNames("model_observability", "control_plane"))
+    monkeypatch.setattr(repository, "get_latest_published_generation_id", lambda model_key: "gen-1")
+
+    with pytest.raises(Exception, match="PERMISSION_DENIED"):
+        repository.get_existing_window_keys("model-a")
