@@ -69,6 +69,10 @@ class TableNames:
         return f"{self.namespace}.incident_history"
 
     @property
+    def incident_actions(self) -> str:
+        return f"{self.namespace}.incident_actions"
+
+    @property
     def refresh_runs(self) -> str:
         return f"{self.namespace}.refresh_runs"
 
