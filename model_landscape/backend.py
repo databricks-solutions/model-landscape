@@ -22,6 +22,7 @@ from model_landscape.services.class_filters import (
     supports_binary_class_filters,
 )
 from model_landscape.services.control_plane import ControlPlaneRepository, build_repository
+from model_landscape.services.incident_triage import build_triage_state, incident_key
 from model_landscape.services.monitor_discovery import MonitorDiscoveryService
 from model_landscape.services.onboarding import baseline_label
 from model_landscape.services.refresh_diagnostics import build_refresh_diagnostics
@@ -2714,11 +2715,61 @@ class DashboardBackend:
             incident_history["monitor_status"] = incident_history["model_key"].map(
                 lambda value: model_metadata.get(str(value), {}).get("status", "")
             )
+        open_incidents, triage_error = self._attach_incident_triage(open_incidents)
         return {
             "models": models,
             "open_incidents": open_incidents,
             "history": incident_history,
+            "triage_error": triage_error,
         }
+
+    def _attach_incident_triage(
+        self, open_incidents: pd.DataFrame
+    ) -> tuple[pd.DataFrame, str | None]:
+        if open_incidents.empty:
+            return open_incidents, None
+        if not hasattr(self.repository, "get_open_incident_episodes"):
+            return open_incidents, None
+        try:
+            episodes = self.repository.get_open_incident_episodes()
+            actions = self.repository.get_incident_actions()
+        except Exception as error:
+            # Triage is additive: show the incidents even if the action log is unreadable.
+            logger.warning("Could not load incident triage state: %s", error)
+            return open_incidents, f"Acknowledgements and assignees could not be loaded: {error}"
+        state = build_triage_state(actions, episodes)
+        enriched = open_incidents.copy()
+        keys = [incident_key(row) for row in enriched.to_dict("records")]
+        enriched["episode_window_end"] = [episodes.get(key, "") for key in keys]
+        enriched["acknowledged"] = [
+            bool(state[key].acknowledged) if key in state else False for key in keys
+        ]
+        for column in ("acknowledged_by", "acknowledged_at", "assignee", "last_note"):
+            enriched[column] = [getattr(state[key], column) if key in state else "" for key in keys]
+        return enriched, None
+
+    def record_incident_action(
+        self,
+        *,
+        model_key: str,
+        feature_name: str,
+        metric_name: str,
+        episode_window_end: str,
+        action: str,
+        actor: str,
+        assignee: str = "",
+        note: str = "",
+    ) -> str:
+        return self.repository.record_incident_action(
+            model_key=model_key,
+            feature_name=feature_name,
+            metric_name=metric_name,
+            episode_window_end=episode_window_end,
+            action=action,
+            actor=actor,
+            assignee=assignee,
+            note=note,
+        )
 
 
 def build_dashboard_backend(

@@ -18,6 +18,8 @@ These guides are plain Markdown and render directly on GitHub. Start from the
   drift and performance computation, and incidents.
 - [Product architecture](product_architecture.md): package boundaries and the
   SDK artifact contract the app reads.
+- [Design: native Data Quality Monitoring backend](design/native-dqm-backend.md):
+  proposal to read native monitor profile and drift tables by default.
 - [Development history](development-history.md)
 
 ## The mlflow-lens SDK

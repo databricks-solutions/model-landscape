@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -33,6 +34,7 @@ from model_landscape.services.class_filters import (
 )
 from model_landscape.services.control_plane import (
     ControlPlaneRepository,
+    _is_not_found_error,
     _resolve_source_labels_join_col,
 )
 from model_landscape.services.incidents import build_incident_history, build_incidents
@@ -40,6 +42,8 @@ from model_landscape.services.lakebase import LakebaseReadModel
 from model_landscape.services.spark_session import get_spark_session
 from model_landscape.services.table_names import TableNames
 from model_landscape.services.warehouse import WarehouseConnection
+
+logger = logging.getLogger(__name__)
 
 CATEGORICAL_TOP_N = 100
 PERFORMANCE_BIN_COUNT = 10
@@ -1164,7 +1168,11 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 .distinct()
             )
             rows = list(_iter_local_rows(frame))
-        except Exception:
+        except Exception as error:
+            # Unreadable (not missing) window keys would make every window look
+            # new and trigger a full recompute, so only tolerate a missing table.
+            if not _is_not_found_error(error):
+                raise
             rows = []
         if not rows:
             try:
@@ -1190,7 +1198,11 @@ class SparkRefreshRepository(ControlPlaneRepository):
                         .distinct()
                     )
                 )
-            except Exception:
+            except Exception as error:
+                # Unreadable (not missing) window keys would make every window look
+                # new and trigger a full recompute, so only tolerate a missing table.
+                if not _is_not_found_error(error):
+                    raise
                 rows = []
         return {
             (
@@ -1222,8 +1234,13 @@ class SparkRefreshRepository(ControlPlaneRepository):
                     .limit(1)
                 )
             )
-        except Exception:
-            return None
+        except Exception as error:
+            # A transient failure here must not look like "no prior generation":
+            # append_refresh_result would then publish a generation without the
+            # previous windows and the app would lose its history.
+            if _is_not_found_error(error):
+                return None
+            raise
         if not rows:
             return None
         generation_id = str(rows[0].get("generation_id") or "").strip()
@@ -1291,7 +1308,12 @@ class SparkRefreshRepository(ControlPlaneRepository):
                     .limit(keep)
                 )
             )
-        except Exception:
+        except Exception as error:
+            logger.warning(
+                "Skipping generation cleanup for %s; could not list published generations: %s",
+                model_key,
+                error,
+            )
             return
         generation_ids = [
             str(row.get("generation_id") or "").strip()
@@ -1324,7 +1346,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                     .orderBy("feature_name")
                 )
             )
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read performance bin specs for %s: %s", model_key, error)
             return {}
         specs: dict[str, tuple[float, ...]] = {}
         for row in rows:
@@ -1333,7 +1356,7 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 continue
             try:
                 loaded = json.loads(str(row["edges_json"] or ""))
-            except Exception:
+            except (TypeError, ValueError):
                 continue
             if not isinstance(loaded, list):
                 continue
@@ -1388,7 +1411,8 @@ class SparkRefreshRepository(ControlPlaneRepository):
                     F.col("observed_at").cast("string").alias("observed_at"),
                 )
             )
-        except Exception:
+        except Exception as error:
+            logger.warning("Could not read latest metric states: %s", error)
             return {}
         state: dict[tuple[str, str, str], dict[str, Any]] = {}
         for row in rows:

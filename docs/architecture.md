@@ -65,6 +65,7 @@ Responsibilities:
 - let operators restore archived monitors from `Monitor Settings` without going back to manual SQL
 - show recent incident lifecycle rows in `Monitor Settings` from persisted `incident_history`, so warehouse history is visible in-app even without a dedicated incident-timeline page
 - show a dedicated `Incidents` page that reads cross-monitor open incidents from `incidents` and recent lifecycle rows from `incident_history`
+- let operators acknowledge, assign, and annotate open incidents from the `Incidents` page; these actions are appended to `incident_actions` with the signed-in user from the Databricks Apps `X-Forwarded-Email` header, and are scoped to the incident's current episode (the `window_end` of its latest `opened` event), so a recovered-then-reopened incident starts unacknowledged
 - show `Refresh Diagnostics` in `Monitor Settings`, interpreting recent `refresh_runs` telemetry into bottleneck categories, trend guidance, and an advisory compute-footprint label
 - keep the Performance page correlation-friendly by rendering the performance-metric trend above a PSI-over-time chart for the same monitor
 - let the Performance page expose the tracked drift features explicitly and optionally overlay the selected drift metric's warning/critical guides on that lower drift chart
@@ -120,6 +121,7 @@ Current tables:
 - `performance_bin_specs`
 - `incidents`
 - `incident_history`
+- `incident_actions`
 - `refresh_runs`
 - `comparison_windows`
 - `monitor_runtime_state`
@@ -280,7 +282,7 @@ On the app read path, feature distributions prefer sampled values already stored
 
 Current limitation:
 
-- the app now has a dedicated `Incidents` page for cross-monitor open incidents and recent lifecycle history, but it is still table-first and does not yet provide acknowledgements, assignee workflow, or alert delivery
+- the `Incidents` page supports acknowledgement, assignees, and notes, but does not yet deliver alerts; alert delivery is tracked in #56
 - the next scale step is reducing the remaining per-feature histogram/top-N distribution work on very wide monitors and pushing more final packaging/persistence behind DataFrame-native paths; the current shipping implementation already batches daily feature stats and uses Spark for the heavy source-range layer, but it still rebuilds that daily layer from a bounded source-range load on each affected run
 - readback still centers on the stable window/history tables; only selected paths such as feature distributions and quality-history fallback currently read the daily-profile layer directly
 - local `pytest` coverage is necessary but not sufficient for the Spark path, because the Spark-specific tests still skip automatically without a working local JVM; real Databricks execution remains the release gate for very large tenants

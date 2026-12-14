@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from types import SimpleNamespace
 
@@ -3758,3 +3759,183 @@ def test_genie_space_setting_is_not_exposed() -> None:
     from model_landscape.config import Settings
 
     assert "genie_space_id" not in Settings.__dataclass_fields__
+
+
+def _triage_incidents_payload() -> dict:
+    return {
+        "models": [{"id": "fraud", "name": "Fraud", "status": "active"}],
+        "open_incidents": pd.DataFrame(
+            [
+                {
+                    "model_key": "fraud",
+                    "display_name": "Fraud",
+                    "feature_name": "amount",
+                    "metric_name": "psi",
+                    "severity": "critical",
+                    "metric_value": 0.22,
+                    "window_end": "2026-01-23",
+                    "observed_at": "2026-01-23T10:00:00",
+                    "status": "open",
+                    "episode_window_end": "2026-01-21",
+                    "acknowledged": True,
+                    "acknowledged_by": "a@x.com",
+                    "assignee": "b@x.com",
+                    "last_note": "",
+                },
+                {
+                    "model_key": "fraud",
+                    "display_name": "Fraud",
+                    "feature_name": "region",
+                    "metric_name": "js_divergence",
+                    "severity": "warning",
+                    "metric_value": 0.12,
+                    "window_end": "2026-01-23",
+                    "observed_at": "2026-01-23T10:00:00",
+                    "status": "open",
+                    "episode_window_end": "2026-01-23",
+                    "acknowledged": False,
+                    "acknowledged_by": "",
+                    "assignee": "",
+                    "last_note": "",
+                },
+            ]
+        ),
+        "history": pd.DataFrame(
+            [
+                {
+                    "model_key": "fraud",
+                    "display_name": "Fraud",
+                    "event_type": "recovered",
+                    "feature_name": "segment",
+                    "metric_name": "psi",
+                    "severity": "warning",
+                    "status": "closed",
+                    "metric_value": 0.0,
+                    "window_end": "2026-01-20",
+                    "observed_at": "2026-01-20T10:00:00",
+                }
+            ]
+        ),
+        "triage_error": None,
+    }
+
+
+def test_render_incidents_page_shows_triage_columns_and_form(monkeypatch) -> None:
+    class _FakeBackend:
+        def get_incidents_data(self, limit_history=100):
+            return _triage_incidents_payload()
+
+    monkeypatch.setattr(callbacks_module, "_make_backend", lambda session_data: _FakeBackend())
+    app = create_app()
+    fn = _find_callback_by_output(app, "incidents-page-body")
+
+    rendered = str(fn("/incidents", None, "all", "all", None, 0, {}, 0))
+
+    assert "Assignee" in rendered
+    assert "b@x.com" in rendered
+    assert "incidents-triage-target" in rendered
+    assert "1 unacknowledged" in rendered
+
+
+def test_unacknowledged_filter_hides_acknowledged_incidents() -> None:
+    payload = _triage_incidents_payload()
+
+    filtered = callbacks_module._filter_incident_frame(
+        payload["open_incidents"],
+        model_id=None,
+        severity="all",
+        status="unacknowledged",
+        metric_name=None,
+    )
+
+    assert filtered["feature_name"].tolist() == ["region"]
+
+
+def test_recovered_filter_matches_recovered_history_rows() -> None:
+    payload = _triage_incidents_payload()
+
+    filtered = callbacks_module._filter_incident_frame(
+        payload["history"], model_id=None, severity="all", status="recovered", metric_name=None
+    )
+
+    assert filtered["feature_name"].tolist() == ["segment"]
+
+
+def test_incident_triage_records_action_with_forwarded_identity(monkeypatch) -> None:
+    calls: list[dict] = []
+
+    class _FakeBackend:
+        def record_incident_action(self, **kwargs):
+            calls.append(kwargs)
+            return "action-1"
+
+    monkeypatch.setattr(callbacks_module, "_make_backend", lambda session_data: _FakeBackend())
+    target = json.dumps(
+        {
+            "model_key": "fraud",
+            "feature_name": "amount",
+            "metric_name": "psi",
+            "episode_window_end": "2026-01-21",
+        }
+    )
+    app = create_app()
+
+    with app.server.test_request_context(headers={"X-Forwarded-Email": "ops@x.com"}):
+        alert, token = callbacks_module._handle_incident_triage(
+            "incidents-triage-assign",
+            target=target,
+            assignee="b@x.com",
+            note="",
+            token=3,
+            session_data={},
+        )
+
+    assert token == 4
+    assert "Assigned amount" in str(alert)
+    assert calls == [
+        {
+            "model_key": "fraud",
+            "feature_name": "amount",
+            "metric_name": "psi",
+            "episode_window_end": "2026-01-21",
+            "action": "assign",
+            "actor": "ops@x.com",
+            "assignee": "b@x.com",
+            "note": "",
+        }
+    ]
+
+
+def test_incident_triage_shows_validation_error_without_reloading(monkeypatch) -> None:
+    class _FakeBackend:
+        def record_incident_action(self, **kwargs):
+            raise ValueError("Enter an assignee before assigning the incident.")
+
+    monkeypatch.setattr(callbacks_module, "_make_backend", lambda session_data: _FakeBackend())
+    target = json.dumps(
+        {
+            "model_key": "fraud",
+            "feature_name": "amount",
+            "metric_name": "psi",
+            "episode_window_end": "2026-01-21",
+        }
+    )
+
+    alert, token = callbacks_module._handle_incident_triage(
+        "incidents-triage-assign", target=target, assignee="", note="", token=3, session_data={}
+    )
+
+    assert "Enter an assignee" in str(alert)
+    assert token is callbacks_module.no_update
+
+
+def test_incident_triage_callback_is_registered() -> None:
+    app = create_app()
+    meta = _find_callback_meta_by_output(app, "incidents-triage-status")
+
+    input_ids = {item["id"] for item in meta["inputs"]}
+    assert {
+        "incidents-triage-ack",
+        "incidents-triage-assign",
+        "incidents-triage-add-note",
+    } <= input_ids

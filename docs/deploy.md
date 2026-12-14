@@ -416,6 +416,7 @@ Expected:
 - `performance_bin_specs`
 - `incidents`
 - `incident_history`
+- `incident_actions`
 - `refresh_runs`
 - `comparison_windows`
 - `monitor_runtime_state`

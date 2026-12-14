@@ -168,7 +168,12 @@ def _inferred_runtime_state(
 ) -> MonitorRuntimeState:
     try:
         existing_window_keys = repository.get_existing_window_keys(config.model_key)
-    except Exception:
+    except Exception as error:
+        logger.warning(
+            "Could not read existing window keys for %s; treating all windows as new: %s",
+            config.model_key,
+            error,
+        )
         existing_window_keys = set()
     state = _default_runtime_state(config)
     if not existing_window_keys:

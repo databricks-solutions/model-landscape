@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -637,7 +638,21 @@ def _filter_incident_frame(
         filtered = filtered[filtered["severity"].astype(str).str.lower() == severity_value]
     status_value = str(status or "all").strip().lower()
     if status_value and status_value != "all" and "status" in filtered.columns:
-        filtered = filtered[filtered["status"].astype(str).str.lower() == status_value]
+        statuses = filtered["status"].astype(str).str.lower()
+        if status_value == "recovered":
+            # Recovered lifecycle rows carry status "closed" and event_type "recovered".
+            events = (
+                filtered["event_type"].astype(str).str.lower()
+                if "event_type" in filtered.columns
+                else pd.Series("", index=filtered.index)
+            )
+            filtered = filtered[(events == "recovered") | statuses.isin({"closed", "recovered"})]
+        elif status_value == "unacknowledged":
+            filtered = filtered[statuses == "open"]
+            if "acknowledged" in filtered.columns:
+                filtered = filtered[~filtered["acknowledged"].fillna(False).astype(bool)]
+        else:
+            filtered = filtered[statuses == status_value]
     metric_value = str(metric_name or "").strip()
     if metric_value and "metric_name" in filtered.columns:
         filtered = filtered[filtered["metric_name"].astype(str) == metric_value]
@@ -770,6 +785,179 @@ def _render_refresh_diagnostics(diagnostics: dict | None) -> html.Div:
     )
 
 
+def _current_actor() -> str:
+    """Identity of the signed-in app user, as forwarded by Databricks Apps."""
+    try:
+        from flask import has_request_context, request
+    except ImportError:  # pragma: no cover - flask ships with dash
+        return "unknown"
+    if not has_request_context():
+        return "unknown"
+    for header in ("X-Forwarded-Email", "X-Forwarded-Preferred-Username", "X-Forwarded-User"):
+        value = str(request.headers.get(header) or "").strip()
+        if value:
+            return value
+    return "unknown"
+
+
+def _incident_triage_options(open_incidents: pd.DataFrame) -> list[dict[str, str]]:
+    if open_incidents is None or open_incidents.empty:
+        return []
+    options: list[dict[str, str]] = []
+    for row in open_incidents.to_dict("records"):
+        episode = str(row.get("episode_window_end") or "").strip()
+        if not episode:
+            continue
+        value = json.dumps(
+            {
+                "model_key": str(row.get("model_key") or ""),
+                "feature_name": str(row.get("feature_name") or ""),
+                "metric_name": str(row.get("metric_name") or ""),
+                "episode_window_end": episode,
+            },
+            sort_keys=True,
+        )
+        monitor = str(row.get("display_name") or row.get("model_key") or "")
+        label = f"{monitor} · {row.get('feature_name')} · {row.get('metric_name')} ({row.get('severity')})"
+        options.append({"label": label, "value": value})
+    return options
+
+
+def _render_incident_triage_form(open_incidents: pd.DataFrame) -> html.Div:
+    options = _incident_triage_options(open_incidents)
+    if not options:
+        return html.Div()
+    return dbc.Card(
+        dbc.CardBody(
+            [
+                html.H6("Triage", className="text-light mb-2"),
+                dbc.Row(
+                    [
+                        dbc.Col(
+                            [
+                                dbc.Label("Incident", className="text-muted"),
+                                dcc.Dropdown(
+                                    id="incidents-triage-target",
+                                    options=options,
+                                    value=options[0]["value"],
+                                    clearable=False,
+                                    className="dash-dropdown",
+                                ),
+                            ],
+                            md=5,
+                        ),
+                        dbc.Col(
+                            [
+                                dbc.Label("Assignee", className="text-muted"),
+                                dbc.Input(
+                                    id="incidents-triage-assignee",
+                                    placeholder="name@company.com",
+                                    type="text",
+                                ),
+                            ],
+                            md=3,
+                        ),
+                        dbc.Col(
+                            [
+                                dbc.Label("Note", className="text-muted"),
+                                dbc.Input(
+                                    id="incidents-triage-note",
+                                    placeholder="Optional context",
+                                    type="text",
+                                ),
+                            ],
+                            md=4,
+                        ),
+                    ],
+                    className="g-3 mb-3",
+                ),
+                dbc.ButtonGroup(
+                    [
+                        dbc.Button(
+                            "Acknowledge", id="incidents-triage-ack", color="primary", size="sm"
+                        ),
+                        dbc.Button(
+                            "Unacknowledge",
+                            id="incidents-triage-unack",
+                            color="secondary",
+                            outline=True,
+                            size="sm",
+                        ),
+                        dbc.Button(
+                            "Assign", id="incidents-triage-assign", color="secondary", size="sm"
+                        ),
+                        dbc.Button(
+                            "Unassign",
+                            id="incidents-triage-unassign",
+                            color="secondary",
+                            outline=True,
+                            size="sm",
+                        ),
+                        dbc.Button(
+                            "Add note", id="incidents-triage-add-note", color="secondary", size="sm"
+                        ),
+                    ]
+                ),
+            ]
+        ),
+        className="mb-4",
+    )
+
+
+_TRIAGE_BUTTON_ACTIONS = {
+    "incidents-triage-ack": ("acknowledge", "Acknowledged"),
+    "incidents-triage-unack": ("unacknowledge", "Removed acknowledgement from"),
+    "incidents-triage-assign": ("assign", "Assigned"),
+    "incidents-triage-unassign": ("unassign", "Unassigned"),
+    "incidents-triage-add-note": ("note", "Added a note to"),
+}
+
+
+def _handle_incident_triage(
+    triggered_id: str | None,
+    *,
+    target: str | None,
+    assignee: str | None,
+    note: str | None,
+    token: int | None,
+    session_data: dict | None,
+):
+    mapping = _TRIAGE_BUTTON_ACTIONS.get(str(triggered_id or ""))
+    if mapping is None:
+        return no_update, no_update
+    action, verb = mapping
+    try:
+        incident = json.loads(target or "")
+        model_key = str(incident["model_key"])
+        feature_name = str(incident["feature_name"])
+        metric_name = str(incident["metric_name"])
+        episode_window_end = str(incident["episode_window_end"])
+    except (TypeError, ValueError, KeyError):
+        return _status_alert("Select an open incident first.", "warning"), no_update
+    try:
+        backend = _make_backend(session_data)
+        backend.record_incident_action(
+            model_key=model_key,
+            feature_name=feature_name,
+            metric_name=metric_name,
+            episode_window_end=episode_window_end,
+            action=action,
+            actor=_current_actor(),
+            assignee=str(assignee or "") if action == "assign" else "",
+            note=str(note or ""),
+        )
+    except ValueError as error:
+        return _status_alert(str(error), "warning"), no_update
+    except Exception as error:
+        logger.exception("Failed to record incident action", exc_info=error)
+        return _status_alert(
+            _user_action_error_message("Saving the incident update"), "danger"
+        ), no_update
+    suffix = f" to {str(assignee).strip()}" if action == "assign" else ""
+    message = f"{verb} {feature_name} · {metric_name} on {model_key}{suffix}."
+    return _status_alert(message, "success"), int(token or 0) + 1
+
+
 def _render_incidents_page(
     data: dict | None,
     *,
@@ -808,10 +996,19 @@ def _render_incidents_page(
         if not open_filtered.empty and "model_key" in open_filtered.columns
         else 0
     )
+    unacknowledged_open = (
+        int((~open_filtered["acknowledged"].fillna(False).astype(bool)).sum())
+        if not open_filtered.empty and "acknowledged" in open_filtered.columns
+        else len(open_filtered)
+    )
     summary_row = dbc.Row(
         [
             dbc.Col(
-                make_metric_card("Open Incidents", str(len(open_filtered)), "Current open rows"),
+                make_metric_card(
+                    "Open Incidents",
+                    str(len(open_filtered)),
+                    f"{unacknowledged_open} unacknowledged",
+                ),
                 md=3,
             ),
             dbc.Col(
@@ -852,6 +1049,9 @@ def _render_incidents_page(
                     "metric_value",
                     "window_end",
                     "observed_at",
+                    "acknowledged_by",
+                    "assignee",
+                    "last_note",
                 )
                 if column in open_filtered.columns
             ]
@@ -865,6 +1065,9 @@ def _render_incidents_page(
                 "metric_value": "Value",
                 "window_end": "Window End",
                 "observed_at": "Observed At",
+                "acknowledged_by": "Acknowledged By",
+                "assignee": "Assignee",
+                "last_note": "Latest Note",
             }
         )
         if not open_filtered.empty
@@ -905,11 +1108,14 @@ def _render_incidents_page(
         if not history_filtered.empty
         else pd.DataFrame()
     )
+    triage_error = payload.get("triage_error")
     return html.Div(
         [
+            _status_alert(str(triage_error), "warning") if triage_error else html.Div(),
             summary_row,
             html.H6("Open Incidents", className="text-light mb-2"),
             _render_frame(open_frame, "No open incidents for the current filters.", max_rows=20),
+            _render_incident_triage_form(open_filtered),
             html.Hr(),
             html.H6("Recent Incident History", className="text-light mb-2"),
             _render_frame(
@@ -3280,8 +3486,11 @@ def register_callbacks(app) -> None:
         Input("incidents-metric-filter", "value"),
         Input("reload-token", "data"),
         Input("session-config-store", "data"),
+        Input("incidents-triage-token", "data"),
     )
-    def render_incidents_page(pathname, model_id, severity, status, metric_name, _, session_data):
+    def render_incidents_page(
+        pathname, model_id, severity, status, metric_name, _, session_data, _triage_token=None
+    ):
         if pathname != "/incidents":
             return no_update
         try:
@@ -3296,6 +3505,33 @@ def register_callbacks(app) -> None:
             )
         except Exception as error:
             return _callback_error_panel("incident history", error)
+
+    @app.callback(
+        Output("incidents-triage-status", "children"),
+        Output("incidents-triage-token", "data"),
+        Input("incidents-triage-ack", "n_clicks"),
+        Input("incidents-triage-unack", "n_clicks"),
+        Input("incidents-triage-assign", "n_clicks"),
+        Input("incidents-triage-unassign", "n_clicks"),
+        Input("incidents-triage-add-note", "n_clicks"),
+        State("incidents-triage-target", "value"),
+        State("incidents-triage-assignee", "value"),
+        State("incidents-triage-note", "value"),
+        State("incidents-triage-token", "data"),
+        State("session-config-store", "data"),
+        prevent_initial_call=True,
+    )
+    def record_incident_triage(
+        _ack, _unack, _assign, _unassign, _note, target, assignee, note, token, session_data
+    ):
+        return _handle_incident_triage(
+            ctx.triggered_id,
+            target=target,
+            assignee=assignee,
+            note=note,
+            token=token,
+            session_data=session_data,
+        )
 
     @app.callback(
         Output(_threshold_input_id("psi", "warning", prefix="drift"), "value"),
