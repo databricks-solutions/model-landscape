@@ -40,6 +40,7 @@ from model_landscape.services.schema import (
     quality_metric_migration_columns,
     refresh_run_migration_columns,
     runtime_state_migration_columns,
+    unacknowledged_incidents_view_ddl,
 )
 from model_landscape.services.sql_utils import (
     array_literal,
@@ -348,6 +349,14 @@ class ControlPlaneRepository:
         self._queue_missing_daily_label_metric_backfills()
         if self._read_model and self._read_model.configured:
             self._read_model.ensure_schema()
+
+    def ensure_unacknowledged_incidents_view(self) -> None:
+        """Create or refresh the view behind incident alerts.
+
+        Kept out of ``ensure_control_plane`` so workspaces that do not use
+        alerts never need CREATE privileges once their tables exist.
+        """
+        self._warehouse.execute(unacknowledged_incidents_view_ddl(self._table_names))
 
     def _ddl_statements(self) -> dict[str, str]:
         return {

@@ -3580,3 +3580,34 @@ def test_delete_monitor_removes_incident_actions(monkeypatch) -> None:
         "DELETE FROM main.control_plane.incident_actions WHERE model_key = %s" in sql
         for sql, _ in warehouse.executed_atomic_params
     )
+
+
+def test_unacknowledged_incidents_view_is_not_part_of_base_setup() -> None:
+    warehouse = FakeWarehouse()
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    repository.ensure_control_plane()
+
+    assert not any("CREATE OR REPLACE VIEW" in sql for sql in warehouse.executed)
+
+
+def test_ensure_unacknowledged_incidents_view_scopes_acks_to_episode() -> None:
+    warehouse = FakeWarehouse()
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    repository.ensure_unacknowledged_incidents_view()
+
+    views = [
+        sql
+        for sql in warehouse.executed
+        if "CREATE OR REPLACE VIEW model_observability.control_plane.unacknowledged_incidents"
+        in sql
+    ]
+    assert len(views) == 1
+    assert "model_observability.control_plane.incident_actions" in views[0]
+    assert "a.episode_window_end = COALESCE(e.episode_window_end, o.window_end)" in views[0]
+    assert "a.action IS NULL OR a.action = 'unacknowledge'" in views[0]

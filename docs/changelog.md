@@ -17,6 +17,10 @@ under the same version as a tagged GitHub Release
   `incident_actions` control-plane table, attributed to the signed-in app user,
   and scoped to the incident's current episode. A new "Open, unacknowledged"
   status filter and an unacknowledged count on the summary card.
+- **Incident alerts** through a Databricks SQL alert on a new
+  `unacknowledged_incidents` view. Setup creates or updates the alert when
+  `INCIDENT_ALERT_DESTINATION_IDS` or `INCIDENT_ALERT_EMAILS` is set; see
+  "Optional: incident alerts" in the deploy guide.
 
 ### Fixed
 
