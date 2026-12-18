@@ -29,7 +29,7 @@ from model_landscape.services.refresh_runner import (
     RefreshCounts,
     run_refresh_cycle,
 )
-from model_landscape.services.spark_refresh import SparkDailyProfiles
+from model_landscape.services.spark_profiles import SparkDailyProfiles
 from model_landscape.services.table_names import TableNames
 
 
