@@ -27,6 +27,7 @@ from model_landscape.pages import (
     performance,
     reference,
 )
+from model_landscape.services.user_auth import register_request_teardown
 from model_landscape.ui.sidebar import build_sidebar
 from model_landscape.ui.styles import INDEX_STRING
 
@@ -99,6 +100,7 @@ def create_app() -> dash.Dash:
         return _page_layout(pathname or "/")
 
     register_callbacks(app)
+    register_request_teardown(app.server)
     return app
 
 

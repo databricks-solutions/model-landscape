@@ -13,6 +13,13 @@ resources:
           job:
             id: ${resources.jobs.refresh_control_plane.id}
             permission: CAN_MANAGE_RUN
+      # Databricks Apps user authorization (Public Preview): the forwarded
+      # X-Forwarded-Access-Token is limited to these scopes. `sql` lets the app
+      # query the warehouse as the signed-in user, so source-table reads obey
+      # that user's Unity Catalog grants. Control-plane writes stay on the app
+      # service principal. See docs/deploy.md#permission-matrix.
+      user_api_scopes:
+        - sql
       # The CLI resolves bundle references and writes app.yaml at deployment.
       # Keep workspace-specific values here, not in the checked-in app.yaml.
       config:
@@ -34,3 +41,7 @@ resources:
             value: ${resources.jobs.refresh_control_plane.name}
           - name: LAKEBASE_SCHEMA
             value: ${var.lakebase_schema}
+          # Fail source-table reads instead of falling back to the service
+          # principal when no user token is forwarded.
+          - name: REQUIRE_USER_AUTH
+            value: "true"

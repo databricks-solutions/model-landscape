@@ -33,3 +33,10 @@ env:
     value: critical
   - name: MODEL_LANDSCAPE_APP_URL
     value: ""
+  # Source-table reads run as the signed-in user via Databricks Apps user
+  # authorization. app.yaml cannot declare scopes: add the `sql` scope under
+  # the app's Settings > User authorization (or `user_api_scopes` in the
+  # bundle, resources/app.yml). With "true", a missing user token fails the
+  # read instead of falling back to the app service principal.
+  - name: REQUIRE_USER_AUTH
+    value: "true"
