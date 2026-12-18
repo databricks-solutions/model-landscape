@@ -1,11 +1,15 @@
 name: ci
 
+# Merge checks only: tests, lint, docs, lockfile sync, and a wheel smoke test.
+# Spark integration tests run on Databricks instead (resources/tests_job.yml).
+# Nothing here publishes, deploys, uses secrets, or writes to the GitHub API.
 on:
+  pull_request:
   push:
     branches: [dev, main]
-  pull_request:
   workflow_dispatch:
 
+# Read-only token: every job only needs to check out a public repository.
 permissions:
   contents: read
 
@@ -13,102 +17,151 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
 jobs:
   root-tests:
-    name: Root app tests
+    name: Root app tests and lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            pyproject.toml
-            mlflow-lens/pyproject.toml
+          persist-credentials: false
 
       - name: Install Python
-        run: uv python install 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Every third-party package is hash-locked (exported from uv.lock) and
+      # installed as a wheel. pyspark is pruned from this lock: it ships only a
+      # 450 MB sdist, and the Spark tests that need it skip here and run on
+      # Databricks (resources/tests_job.yml, MODEL_LANDSCAPE_REQUIRE_SPARK=1).
+      # Hash-locked setuptools builds the two local packages (editable).
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e . -e ./mlflow-lens
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Check formatting
+        run: ruff format --check .
 
       - name: Run root tests
-        run: uv run --extra dev pytest -q tests
+        run: python -m pytest -q tests
 
   mlflow-lens-tests:
     name: mlflow-lens tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            mlflow-lens/pyproject.toml
+          persist-credentials: false
 
       - name: Install Python
-        run: uv python install 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e . -e ./mlflow-lens
 
       - name: Run mlflow-lens tests
-        run: uv run --package mlflow-lens --extra dev pytest -q mlflow-lens/tests
+        run: python -m pytest -q -c mlflow-lens/pyproject.toml mlflow-lens/tests
 
   docs:
     name: Docs check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            pyproject.toml
-            mlflow-lens/pyproject.toml
+          persist-credentials: false
 
       - name: Install Python
-        run: uv python install 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
-      - name: Install dependencies
-        run: uv sync --all-packages --extra dev
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/requirements-ci.txt
+          python -m pip install --no-deps --no-build-isolation -e . -e ./mlflow-lens
 
       - name: Check API reference is up to date
-        run: uv run python scripts/build_api_docs.py --check
+        run: python scripts/build_api_docs.py --check
 
       - name: Check Markdown links
-        run: uv run python -m pytest tests/test_docs.py -q
+        run: python -m pytest tests/test_docs.py -q
+
+  lockfile-sync:
+    name: Hash-locked requirements match uv.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # uv comes from a hash-pinned requirements file instead of a setup action.
+      - name: Install uv
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/uv-requirements.txt
+
+      # uv export --frozen reads only uv.lock; it makes no network calls.
+      - name: Compare exports with the committed files
+        run: |
+          uv export --frozen --all-packages --all-extras --no-emit-workspace --prune pyspark --format requirements-txt -o .github/ci/requirements-ci.txt -q
+          uv export --frozen --all-packages --no-emit-workspace --format requirements-txt -o .github/ci/requirements-runtime.txt -q
+          git diff --exit-code -- .github/ci/requirements-ci.txt .github/ci/requirements-runtime.txt
 
   package-smoke:
     name: Package smoke test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            pyproject.toml
-            mlflow-lens/pyproject.toml
+          persist-credentials: false
 
       - name: Install Python
-        run: uv python install 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
       - name: Build both wheels
         run: |
-          uv build --wheel --out-dir dist
-          uv build --wheel --out-dir dist mlflow-lens
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
+          python -m pip wheel --no-deps --no-build-isolation --wheel-dir dist . ./mlflow-lens
 
+      # Runtime dependencies come from the hash lock first, so installing the
+      # built wheels with --no-deps never resolves anything from the index.
       - name: Smoke install both wheels
         run: |
-          uv venv /tmp/model-landscape-smoke --python 3.12
-          uv pip install --python /tmp/model-landscape-smoke/bin/python dist/*.whl
+          python -m venv /tmp/model-landscape-smoke
+          /tmp/model-landscape-smoke/bin/python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/requirements-runtime.txt
+          /tmp/model-landscape-smoke/bin/python -m pip install --no-deps dist/*.whl
           cd /tmp
           /tmp/model-landscape-smoke/bin/python -c "
           import importlib.metadata

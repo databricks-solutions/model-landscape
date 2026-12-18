@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -39,6 +38,7 @@ from model_landscape.services.control_plane import (
 )
 from model_landscape.services.incidents import build_incident_history, build_incidents
 from model_landscape.services.lakebase import LakebaseReadModel
+from model_landscape.services.spark_profiles import SparkDailyProfiles
 from model_landscape.services.spark_session import get_spark_session
 from model_landscape.services.table_names import TableNames
 from model_landscape.services.warehouse import WarehouseConnection
@@ -154,17 +154,6 @@ def _class_filtered_df(
     else:
         predicate = label_col == F.lit(0)
     return source_df.filter(label_col.isNotNull() & predicate)
-
-
-@dataclass(frozen=True)
-class SparkDailyProfiles:
-    daily_quality_profile_rows: list[dict[str, Any]]
-    daily_class_quality_profile_rows: list[dict[str, Any]]
-    daily_feature_profile_rows: list[dict[str, Any]]
-    daily_class_feature_profile_rows: list[dict[str, Any]]
-    daily_performance_profile_rows: list[dict[str, Any]]
-    daily_label_metric_rows: list[dict[str, Any]]
-    performance_bin_specs: dict[str, tuple[float, ...]]
 
 
 QUALITY_PROFILE_SCHEMA = StructType(

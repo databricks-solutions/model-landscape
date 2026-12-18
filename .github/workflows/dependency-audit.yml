@@ -1,42 +1,50 @@
 name: Dependency Audit
 
+# Audits the hash-locked CI requirements (exported from uv.lock) for known
+# vulnerabilities. Runs when dependency files change. The weekly schedule was
+# removed for this enablement request.
+#
+# External service: pip-audit queries the PyPI JSON vulnerability API
+# (https://pypi.org/pypi/<name>/<version>/json) for each locked package.
 on:
-  workflow_dispatch:
-  schedule:
-    - cron: "0 6 * * 1"     # 06:00 UTC Mondays, after CodeQL
   pull_request:
     paths:
       - pyproject.toml
       - mlflow-lens/pyproject.toml
       - uv.lock
+      - .github/ci/**
+  workflow_dispatch:
+
+# Read-only token: the job only checks out a public repository.
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   audit:
     name: pip-audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: astral-sh/setup-uv@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            pyproject.toml
-            mlflow-lens/pyproject.toml
+          persist-credentials: false
 
       - name: Install Python
-        run: uv python install 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
-      - name: Sync deps (workspace + SDK)
-        run: uv sync --extra dev
-
+      # pip-audit and its dependencies come from their own hash-locked file.
       - name: Install pip-audit
-        run: uv pip install pip-audit
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/audit-requirements.txt
 
+      # --disable-pip audits the pinned, hashed requirements without
+      # installing or resolving anything.
       - name: Audit
-        run: uv run pip-audit --strict
+        run: python -m pip_audit --strict --disable-pip --require-hashes -r .github/ci/requirements-ci.txt

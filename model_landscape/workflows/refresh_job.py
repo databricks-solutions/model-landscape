@@ -3,7 +3,15 @@ from __future__ import annotations
 import argparse
 
 from model_landscape.services.refresh_runner import run_refresh_cycle
-from model_landscape.services.spark_refresh import build_refresh_repository
+
+
+def build_refresh_repository(**kwargs):
+    """Build the Spark refresh repository; imports pyspark only when called."""
+    from model_landscape.services.spark_refresh import (
+        build_refresh_repository as _build_refresh_repository,
+    )
+
+    return _build_refresh_repository(**kwargs)
 
 
 def _parse_optional_bool(value: str | None) -> bool:

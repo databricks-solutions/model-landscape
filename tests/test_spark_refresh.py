@@ -6,7 +6,6 @@ import os
 from uuid import uuid4
 
 import pytest
-from pyspark.sql import functions as F
 
 from model_landscape.domain.models import InferenceContract, MonitorConfig, RefreshResult
 from model_landscape.services.table_names import TableNames
@@ -14,6 +13,7 @@ from model_landscape.services.table_names import TableNames
 if os.environ.get("MODEL_LANDSCAPE_REQUIRE_SPARK") == "1":
     # Required coverage must fail collection rather than skip missing dependencies.
     from pyspark.sql import SparkSession
+    from pyspark.sql import functions as F
 
     from model_landscape.services.spark_refresh import (
         SparkRefreshRepository,
@@ -23,6 +23,7 @@ if os.environ.get("MODEL_LANDSCAPE_REQUIRE_SPARK") == "1":
     )
 else:
     SparkSession = pytest.importorskip("pyspark.sql").SparkSession
+    F = pytest.importorskip("pyspark.sql.functions")
     SparkRefreshRepository = pytest.importorskip(
         "model_landscape.services.spark_refresh"
     ).SparkRefreshRepository

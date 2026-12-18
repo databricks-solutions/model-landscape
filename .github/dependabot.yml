@@ -1,20 +1,31 @@
 version: 2
+
+# Every ecosystem waits 7 days after a release before proposing it, so a
+# compromised version has time to be yanked before it reaches a PR.
 updates:
+  # uv.lock and pyproject.toml (app + mlflow-lens workspace). This ecosystem
+  # also updates the root requirements.txt, which is a `uv export` of uv.lock;
+  # a separate pip entry would bump it independently of the lock.
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
     target-branch: dev
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     target-branch: dev
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types: [minor, patch]

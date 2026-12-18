@@ -23,7 +23,7 @@ from model_landscape.services.refresh_engine import (
     derive_refresh_result_from_daily_profiles,
     generate_window_metadata,
 )
-from model_landscape.services.spark_refresh import SparkDailyProfiles
+from model_landscape.services.spark_profiles import SparkDailyProfiles
 
 RefreshScope = Literal["scheduler", "bootstrap", "drift_quality", "performance_repair"]
 logger = logging.getLogger(__name__)
