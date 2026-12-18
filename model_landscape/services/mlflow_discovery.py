@@ -76,6 +76,26 @@ def _merge_lens_artifacts(
     )
 
 
+_UNSAFE_FILTER_CHARS = frozenset("'\"\\`")
+
+
+def registered_model_filter(registered_model_name: str) -> str:
+    """Build an MLflow ``search_model_versions`` filter for one model name.
+
+    MLflow's filter grammar has no reliable escape for quotes inside a string
+    literal, so names that could break out of the literal are rejected instead
+    of interpolated. Unity Catalog and workspace model names never contain them.
+    """
+    name = str(registered_model_name or "").strip()
+    if not name:
+        raise ValueError("Enter a registered model name.")
+    if any(char in _UNSAFE_FILTER_CHARS or ord(char) < 32 for char in name):
+        raise ValueError(
+            "Registered model names cannot contain quotes, backticks, backslashes, or control characters."
+        )
+    return f"name='{name}'"
+
+
 class MLflowDiscoveryService:
     def __init__(self) -> None:
         self._initialized = False
@@ -256,7 +276,11 @@ class MLflowDiscoveryService:
     def _discover_registered_model(self, registered_model_name: str) -> MLflowDiscovery:
         warnings: list[str] = []
         try:
-            versions = list(self._client.search_model_versions(f"name='{registered_model_name}'"))
+            name_filter = registered_model_filter(registered_model_name)
+        except ValueError as error:
+            return MLflowDiscovery(warnings=(str(error),))
+        try:
+            versions = list(self._client.search_model_versions(name_filter))
         except Exception as error:
             return MLflowDiscovery(warnings=(f"MLflow registered model lookup failed: {error}",))
         if not versions:

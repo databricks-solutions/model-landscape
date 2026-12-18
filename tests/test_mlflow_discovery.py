@@ -5,7 +5,10 @@ import types
 
 import pytest
 
-from model_landscape.services.mlflow_discovery import MLflowDiscoveryService
+from model_landscape.services.mlflow_discovery import (
+    MLflowDiscoveryService,
+    registered_model_filter,
+)
 
 
 class _FakeField:
@@ -239,3 +242,47 @@ def test_real_mlflow_fixture_restores_registry_env(monkeypatch):
         finally:
             fixture.close()
     assert "MLFLOW_REGISTRY_URI" not in os.environ
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "catalog.schema.fraud' OR name LIKE '%",
+        'catalog.schema."model"',
+        "catalog.schema.model\\",
+        "catalog.schema.`model`",
+        "catalog.schema.mo\ndel",
+    ],
+)
+def test_registered_model_filter_rejects_names_that_break_the_literal(name) -> None:
+    with pytest.raises(ValueError, match="cannot contain"):
+        registered_model_filter(name)
+
+
+def test_registered_model_filter_quotes_plain_names() -> None:
+    assert (
+        registered_model_filter(" catalog.schema.fraud_model ")
+        == "name='catalog.schema.fraud_model'"
+    )
+
+
+def test_discovery_reports_unsafe_registered_model_name_without_querying(monkeypatch) -> None:
+    queries: list[str] = []
+
+    class _RecordingClient(_FakeClient):
+        def search_model_versions(self, query: str):
+            queries.append(query)
+            return super().search_model_versions(query)
+
+    fake_mlflow = types.SimpleNamespace(
+        MlflowClient=_RecordingClient,
+        get_tracking_uri=lambda: "databricks",
+        set_registry_uri=lambda uri: uri,
+        models=types.SimpleNamespace(get_model_info=lambda uri: _FakeModelInfo([])),
+    )
+    monkeypatch.setitem(__import__("sys").modules, "mlflow", fake_mlflow)
+
+    discovery = MLflowDiscoveryService().discover(registered_model_name="m' OR name LIKE '%")
+
+    assert queries == []
+    assert any("cannot contain" in warning for warning in discovery.warnings)
