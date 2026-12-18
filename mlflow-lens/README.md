@@ -37,20 +37,26 @@ for SDK requirements and the separate app refresh environment versions.
 
 ## Install
 
-### From source (works today)
-
-Until a release wheel is published, install straight from this repo. The
-package lives in the `mlflow-lens/` subdirectory:
+`mlflow-lens` is distributed through
+[GitHub Releases](https://github.com/databricks-solutions/model-landscape/releases?q=mlflow-lens)
+on this repo (not PyPI). Install the 0.2.0 wheel:
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
 ```
 
 On a Databricks runtime that already provides the dependencies (Serverless
 env v5, DBR ML), add `--no-deps` so pip never touches the runtime's packages:
 
 ```bash
-pip install --no-deps "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install --no-deps "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
+```
+
+For the Spark `export` module (`mlflow_lens.export.to_delta`), add the
+`[spark]` extra. Extras on a URL use the `name[extra] @ url` form:
+
+```bash
+pip install "mlflow-lens[spark] @ https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
 ```
 
 On Serverless env v5, reference it from your job's environment spec — use a
@@ -62,21 +68,8 @@ environments:
     spec:
       base_environment: workspace-base-environments/databricks_ml_v5
       dependencies:
-        - "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+        - "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
 ```
-
-### From a GitHub Release
-
-Once a release is cut, `mlflow-lens` is distributed through GitHub Releases on
-this repo (not PyPI). Pin to a specific version:
-
-```bash
-pip install "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
-```
-
-Find the latest version at
-[/releases](https://github.com/databricks-solutions/model-landscape/releases?q=mlflow-lens)
-and substitute the tag/version above.
 
 In `pyproject.toml`:
 
@@ -86,19 +79,18 @@ dependencies = [
 ]
 ```
 
-For the Spark `export` module (`mlflow_lens.export.to_delta`), append the
-`[spark]` extra:
-
-```bash
-pip install "https://.../mlflow_lens-0.2.0-py3-none-any.whl[spark]"
-```
-
 Each release attaches a `SHA256SUMS` file. To verify the wheel before installing:
 
 ```bash
 curl -LO https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/SHA256SUMS
 curl -LO https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl
-sha256sum -c SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing
+```
+
+To try unreleased changes from `dev` instead, install from source:
+
+```bash
+pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
 ```
 
 ## Usage

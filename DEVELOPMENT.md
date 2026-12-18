@@ -44,49 +44,32 @@ local Chrome to export the PNGs.
 
 ## Current state
 
-| Branch | Head | Status |
-|---|---|---|
-| `main` | published code (`_version.py` = `0.1.0`) | stable, no `mlflow-lens-v*` release tag yet |
-| `dev` | integration branch | tracks merged feature work |
-| `mlflow-lens-evolution` | this branch | doc polish + apx patterns + version bump to `0.2.0`; **not yet merged** |
+| Branch | Status |
+|---|---|
+| `dev` | default branch and integration branch; feature PRs target it |
+| `main` | release branch; behind `dev` until the next dev → main promotion |
 
-No GitHub Releases exist yet. The release workflow
-(`.github/workflows/mlflow-lens-release.yml`) will, after approval, fire only on
-`mlflow-lens-v*` tag push — merging a branch into `main` doesn't ship
-anything. Shipping is always a deliberate tag-and-push step.
+`mlflow-lens-v0.2.0` is published as a GitHub Release (wheel, sdist,
+`SHA256SUMS`), tagged on `dev` at the merge of #70. GitHub Actions is disabled
+for this repository by org policy, so releases are built and published by hand
+following [`mlflow-lens/RELEASING.md`](mlflow-lens/RELEASING.md); the release
+workflow (`.github/workflows/mlflow-lens-release.yml`) stays in place for when
+Actions is enabled. Merging a branch never ships anything: a release is always
+a deliberate tag-and-publish step.
 
-## Path to the next release (mlflow-lens-v0.2.0)
+## Cutting the next release
 
-The full runbook is in [`mlflow-lens/RELEASING.md`](mlflow-lens/RELEASING.md).
-The concrete next steps for this product cycle:
-
-1. Open a PR from `mlflow-lens-evolution` into `dev` (or directly to
-   `main` if skipping the staging step). It carries the
-   `_version.py` bump from `0.1.0` → `0.2.0` along with the panel
-   work, docs site, apx pattern adoption, and the ruff format pass.
-2. Land the PR through to `main`.
-3. From `main`:
-
-   ```bash
-   git checkout main && git pull
-   git tag mlflow-lens-v0.2.0
-   git push origin mlflow-lens-v0.2.0
-   ```
-
-4. After Actions approval, the release workflow runs the parity check (passes — `_version.py`
-   is `0.2.0`), builds the wheel + sdist, `twine check`s, smoke-installs
-   into a clean venv, and publishes the GitHub Release with the wheel,
-   sdist, and `SHA256SUMS` attached.
-
-If the parity check fails because `_version.py` and the tag suffix
-don't match, the recovery is: delete the bad tag
-(`git push --delete origin mlflow-lens-v0.2.0`), fix the version
-file, re-tag.
+Follow [`mlflow-lens/RELEASING.md`](mlflow-lens/RELEASING.md): bump
+`_version.py` in a PR, run `scripts/check.sh`, build with
+`uv build --package mlflow-lens`, `twine check`, smoke-install in a clean venv,
+write `SHA256SUMS`, then tag and `gh release create`. Never reuse a version
+number.
 
 ## In flight
 
-- Tutorial smoke-test in a real Databricks workspace
-  (`databricks bundle deploy -t warehouse_only` + `databricks bundle run tutorial_mlops`).
+- Tutorial end-to-end run in a real workspace
+  (`databricks bundle deploy -t warehouse_only` + `databricks bundle run tutorial_mlops`):
+  #70 and #72 fix the bugs found so far.
 
 ## Conventions worth keeping
 

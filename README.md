@@ -71,7 +71,7 @@ Full first-time setup: [Get started](docs/getting_started.md).
 ## SDK quickstart
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
 ```
 
 ```python

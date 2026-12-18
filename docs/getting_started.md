@@ -95,25 +95,23 @@ pre-existing Databricks App (constrained workspaces), see
 ## Just the SDK
 
 You want to enrich your existing MLflow runs without standing up the app.
-Until the `mlflow-lens-v0.2.0` release is published, install the SDK from
-this repo's `mlflow-lens/` subdirectory:
+Install the SDK wheel from the `mlflow-lens-v0.2.0` GitHub Release:
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
 ```
 
 For Databricks Serverless v5+ or DBR ML, use `--no-deps` so pip does not
 downgrade the runtime-provided MLflow, NumPy, pandas, Plotly, or scikit-learn:
 
 ```bash
-pip install --no-deps "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install --no-deps "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
 ```
 
-When a GitHub Release is cut, install the matching SDK wheel from the
-`mlflow-lens-vX.Y.Z` release tag:
+To try unreleased changes from `dev`, install from source instead:
 
 ```bash
-pip install "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
+pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
 ```
 
 SDK release tags remain prefixed as `mlflow-lens-vX.Y.Z`; the app package and
