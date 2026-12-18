@@ -96,6 +96,9 @@ extend-exclude = [
   "tutorial",
   "notebooks",
 ]
+# Apply the excludes even to paths passed explicitly (pre-commit hooks pass
+# staged file names), so every hook version skips the notebook trees.
+force-exclude = true
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
