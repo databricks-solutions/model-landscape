@@ -572,8 +572,10 @@ def test_spark_refresh_repository_derives_window_rows_from_spark_daily_profiles(
             },
             {
                 "event_ts": "2026-01-01T01:00:00",
-                "prediction": 0.3,
-                "label": 0,
+                # One baseline positive keeps precision/recall/f1 defined, so the
+                # baseline window has performance rows to compare against.
+                "prediction": 0.7,
+                "label": 1,
                 "amount": 105.0,
                 "country": "CA",
             },
@@ -646,7 +648,11 @@ def test_spark_refresh_repository_derives_window_rows_from_spark_daily_profiles(
         computed_at="2026-01-05T00:00:00+00:00",
         include_drift_quality=True,
         include_performance=True,
-        existing_bin_specs=None,
+        # The fixture has fewer rows than PERFORMANCE_BIN_COUNT, too few to derive
+        # bin edges, so pin one bin spanning both periods: numeric drift needs
+        # histogram edges, and per-bin performance needs a bin shared by the
+        # baseline (100-115) and current (180-195) windows.
+        existing_bin_specs={"amount": (100.0, 200.0)},
     )
     current_profiles = seed_repository.build_daily_profiles(
         config,
@@ -681,6 +687,9 @@ def test_spark_refresh_repository_derives_window_rows_from_spark_daily_profiles(
         current_daily_quality_profile_rows=current_profiles.daily_quality_profile_rows,
         current_daily_feature_profile_rows=current_profiles.daily_feature_profile_rows,
         current_daily_performance_profile_rows=current_profiles.daily_performance_profile_rows,
+        current_daily_class_quality_profile_rows=current_profiles.daily_class_quality_profile_rows,
+        current_daily_class_feature_profile_rows=current_profiles.daily_class_feature_profile_rows,
+        current_daily_label_metric_rows=current_profiles.daily_label_metric_rows,
         derivation_start="2026-01-01",
         derivation_end="2026-01-04",
         computed_at="2026-01-05T00:00:00+00:00",
@@ -752,11 +761,14 @@ def test_spark_refresh_repository_qualifies_model_key_when_joining_quality_profi
         ],
         current_daily_feature_profile_rows=[],
         current_daily_performance_profile_rows=[],
+        current_daily_class_quality_profile_rows=[],
+        current_daily_class_feature_profile_rows=[],
+        current_daily_label_metric_rows=[],
         derivation_start="2026-01-03",
         derivation_end="2026-01-03",
         computed_at="2026-01-05T00:00:00+00:00",
         prior_open_incidents={},
-        include_drift_quality=False,
+        include_drift_quality=True,
         include_performance=False,
     )
 
@@ -770,7 +782,8 @@ def test_spark_refresh_repository_qualifies_model_key_when_joining_quality_profi
             "baseline_end": "2026-01-02",
             "row_count": 10,
             "prediction_mean": 0.5,
-            "prediction_std": 0.1,
+            # Pooled std is recombined from daily sums, so allow float error.
+            "prediction_std": pytest.approx(0.1),
             "null_rates": '{"amount": 0.0}',
             "computed_at": "2026-01-05T00:00:00+00:00",
         }
@@ -827,6 +840,9 @@ def test_spark_refresh_repository_derives_recovered_incident_history_without_new
         ],
         current_daily_feature_profile_rows=[],
         current_daily_performance_profile_rows=[],
+        current_daily_class_quality_profile_rows=[],
+        current_daily_class_feature_profile_rows=[],
+        current_daily_label_metric_rows=[],
         derivation_start="2026-01-01",
         derivation_end="2026-01-03",
         computed_at="2026-01-05T00:00:00+00:00",
@@ -861,7 +877,7 @@ def test_spark_refresh_repository_derives_recovered_incident_history_without_new
             "window_end": "2026-01-03",
             "baseline_start": "2026-01-01",
             "baseline_end": "2026-01-02",
-            "observed_at": "2026-01-05 00:00:00",
+            "observed_at": "2026-01-05T00:00:00+00:00",
         }
     ]
 
@@ -873,6 +889,18 @@ def test_spark_refresh_repository_reads_and_replaces_performance_bin_specs_via_s
         spark=spark,
         table_names=table_names,
         table_frames={
+            # Bin specs are generation-scoped: reads use the latest published generation.
+            table_names.refresh_runs: spark.createDataFrame(
+                [
+                    {
+                        "model_key": "payments_risk_v1",
+                        "generation_id": "gen-1",
+                        "published_at": "2026-01-20T00:05:00+00:00",
+                        "completed_at": "2026-01-20T00:05:00+00:00",
+                        "started_at": "2026-01-20T00:00:00+00:00",
+                    }
+                ]
+            ),
             table_names.performance_bin_specs: spark.createDataFrame(
                 [
                     {
@@ -880,7 +908,15 @@ def test_spark_refresh_repository_reads_and_replaces_performance_bin_specs_via_s
                         "feature_name": "amount",
                         "edges_json": "[0.0, 1.5, 3.0]",
                         "computed_at": "2026-01-20T00:00:00+00:00",
-                    }
+                        "source_run_id": "gen-1",
+                    },
+                    {
+                        "model_key": "payments_risk_v1",
+                        "feature_name": "amount",
+                        "edges_json": "[9.0, 9.5, 10.0]",
+                        "computed_at": "2026-01-19T00:00:00+00:00",
+                        "source_run_id": "gen-0",
+                    },
                 ]
             ),
         },
@@ -889,12 +925,20 @@ def test_spark_refresh_repository_reads_and_replaces_performance_bin_specs_via_s
     assert repository.get_performance_bin_specs("payments_risk_v1") == {"amount": (0.0, 1.5, 3.0)}
 
     repository.replace_performance_bin_specs("payments_risk_v1", {"amount": (0.0, 2.0, 4.0)})
+    repository.replace_performance_bin_specs(
+        "payments_risk_v1", {"amount": (0.0, 2.0, 4.0)}, source_run_id="gen-2"
+    )
 
     assert repository.deleted == [
         (table_names.performance_bin_specs, "model_key = 'payments_risk_v1'"),
+        (
+            table_names.performance_bin_specs,
+            "model_key = 'payments_risk_v1' AND source_run_id = 'gen-2'",
+        ),
     ]
     appended_rows = repository.appended[-1][1]
     assert json.loads(str(appended_rows[0]["edges_json"])) == [0.0, 2.0, 4.0]
+    assert appended_rows[0]["source_run_id"] == "gen-2"
 
 
 def test_spark_refresh_repository_rewrites_quality_summary_from_spark_daily_profiles() -> None:
@@ -1150,7 +1194,12 @@ def test_spark_refresh_repository_append_refresh_result_clears_recovered_inciden
         source_run_id="run-2",
     )
 
-    assert (table_names.incidents, "model_key = 'payments_risk_v1'") in repository.deleted
+    # Incident rows are generation-scoped: the recovered state is written into
+    # the new generation, which readers only see once it is published.
+    assert (
+        table_names.incidents,
+        "model_key = 'payments_risk_v1' AND source_run_id = 'run-2'",
+    ) in repository.deleted
     assert any(
         table_name == table_names.daily_quality_profiles for table_name, _ in repository.appended
     )
