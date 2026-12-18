@@ -1,33 +1,47 @@
 name: Release mlflow-lens
 
+# Disabled pending separate supply-chain review.
+#
+# This enablement request covers merge checks only. Both jobs carry `if: false`
+# and the workflow can only be started by hand, so nothing here runs. The
+# original triggers (push of `mlflow-lens-v*` tags, and pull requests touching
+# `mlflow-lens/**`) come back with the release review, together with moving
+# the publish job to the public-repos hardened runner group.
 on:
-  push:
-    tags:
-      - 'mlflow-lens-v*'
-  pull_request:
-    paths:
-      - 'mlflow-lens/**'
-      - '.github/workflows/mlflow-lens-release.yml'
+  workflow_dispatch:
 
+# Read-only token by default; the (disabled) publish job declares contents: write.
 permissions:
   contents: read
 
 concurrency:
   group: mlflow-lens-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
     name: Build and verify wheel
+    # Disabled pending separate supply-chain review.
+    if: false
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: astral-sh/setup-uv@v7
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/uv-requirements.txt
 
       - name: Resolve package version
         id: version
@@ -39,36 +53,38 @@ jobs:
 
       - name: Verify tag matches package version
         if: startsWith(github.ref, 'refs/tags/')
+        env:
+          PKG_VERSION: ${{ steps.version.outputs.version }}
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#mlflow-lens-v}"
-          if [ "${{ steps.version.outputs.version }}" != "$TAG_VERSION" ]; then
-            echo "::error::Tag '$GITHUB_REF_NAME' implies version '$TAG_VERSION' but _version.py says '${{ steps.version.outputs.version }}'"
+          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' implies version '$TAG_VERSION' but _version.py says '$PKG_VERSION'"
             exit 1
           fi
 
       - name: Build sdist and wheel
         working-directory: mlflow-lens
-        run: uv build
-
-      - name: Check distribution metadata
-        working-directory: mlflow-lens
-        run: uvx twine check dist/*
+        run: python -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
 
       - name: Smoke-install wheel in a clean venv
         working-directory: mlflow-lens
+        env:
+          PKG_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          uv venv /tmp/smoke --python 3.12
-          uv pip install --python /tmp/smoke/bin/python dist/*.whl
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/python -m pip install --require-hashes --only-binary=:all: --no-deps -r ../.github/ci/requirements-runtime.txt
+          /tmp/smoke/bin/python -m pip install --no-deps dist/*.whl
           /tmp/smoke/bin/python -c "
+          import os
           import mlflow_lens
           from mlflow_lens import cost, drift, experiment, panels, summary
           from mlflow_lens.analytics.drift import compute_psi
-          assert mlflow_lens.__version__ == '${{ steps.version.outputs.version }}', mlflow_lens.__version__
+          assert mlflow_lens.__version__ == os.environ['PKG_VERSION'], mlflow_lens.__version__
           print(f'OK: mlflow_lens {mlflow_lens.__version__} imports cleanly')
           "
 
       - name: Upload dist artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mlflow-lens-dist
           path: mlflow-lens/dist/
@@ -78,13 +94,15 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/mlflow-lens-v')
+    # Disabled pending separate supply-chain review.
+    if: false
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # create the GitHub Release and upload assets
     steps:
       - name: Download dist artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mlflow-lens-dist
           path: dist
@@ -92,38 +110,27 @@ jobs:
       - name: Generate SHA256 checksums
         working-directory: dist
         run: |
-          sha256sum *.whl *.tar.gz > SHA256SUMS
+          sha256sum *.whl > SHA256SUMS
           cat SHA256SUMS
 
+      # gh is preinstalled on GitHub-hosted runners; no third-party action.
+      # Values reach the shell through env, never through ${{ }} in run.
       - name: Create release
-        uses: softprops/action-gh-release@v3
-        with:
-          name: mlflow-lens ${{ needs.build.outputs.version }}
-          tag_name: ${{ github.ref_name }}
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          body: |
-            ## Install
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          WHEEL="mlflow_lens-${VERSION}-py3-none-any.whl"
+          cat > notes.md <<NOTES
+          ## Install
 
-            ```bash
-            pip install "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/mlflow_lens-${{ needs.build.outputs.version }}-py3-none-any.whl"
-            ```
+          \`\`\`bash
+          pip install "https://github.com/${GH_REPO}/releases/download/${TAG}/${WHEEL}"
+          \`\`\`
 
-            Or pin in `requirements.txt` / `pyproject.toml`:
-
-            ```
-            mlflow-lens @ https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/mlflow_lens-${{ needs.build.outputs.version }}-py3-none-any.whl
-            ```
-
-            ## Verify checksum (optional)
-
-            ```bash
-            curl -LO https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/SHA256SUMS
-            sha256sum -c SHA256SUMS
-            ```
-          files: |
-            dist/*.whl
-            dist/*.tar.gz
-            dist/SHA256SUMS
+          Verify downloads against \`SHA256SUMS\`.
+          NOTES
+          gh release create "$TAG" "dist/${WHEEL}" dist/SHA256SUMS \
+            --verify-tag --title "mlflow-lens ${VERSION}" --notes-file notes.md --generate-notes

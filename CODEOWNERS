@@ -4,3 +4,15 @@
 #
 # Default owner — applies to every file unless overridden below.
 * @ScottHMcKean
+
+# Supply-chain sensitive paths: CI workflows, the hash-locked CI requirements,
+# and every dependency manifest or lockfile. Listed explicitly so they keep a
+# required code owner even if the default rule above changes.
+/.github/ @ScottHMcKean
+/.github/ci/ @ScottHMcKean
+/.github/workflows/ @ScottHMcKean
+/uv.lock @ScottHMcKean
+/pyproject.toml @ScottHMcKean
+/mlflow-lens/pyproject.toml @ScottHMcKean
+/requirements.txt @ScottHMcKean
+/CODEOWNERS @ScottHMcKean
