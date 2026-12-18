@@ -5,11 +5,11 @@ bundle:
 artifacts:
   default:
     type: whl
-    # Clean first so stale wheels never ship; each package glob below then
-    # matches exactly one wheel built from the current checkout.
+    # Clean first so stale wheels never ship; the model_landscape-*.whl glob
+    # below then matches exactly one wheel built from the current checkout.
     build: |
       rm -rf dist
-      uv build --all-packages --wheel --out-dir dist
+      uv build --wheel --out-dir dist
     path: .
 
 include:
@@ -68,10 +68,22 @@ variables:
             data_security_mode: ${var.refresh_data_security_mode}
             node_type_id: ${var.refresh_node_type_id}
             num_workers: ${var.refresh_num_workers}
-      # Runtime dependencies come from the wheel's own metadata (pyproject.toml);
-      # do not repeat pins here, where they drift from the package.
+      # Core dependencies come from the wheel's own metadata (pyproject.toml).
+      # Cluster `whl` libraries cannot request wheel extras, so the [app] extra
+      # is listed here; tests/test_deployment_contract.py keeps it identical to
+      # pyproject.toml.
       libraries:
         - whl: ./dist/model_landscape-*.whl
+        - pypi:
+            package: dash>=3.0,<5.0
+        - pypi:
+            package: dash-bootstrap-components>=2.0,<3.0
+        - pypi:
+            package: databricks-sdk>=0.81,<1.0
+        - pypi:
+            package: databricks-sql-connector[pyarrow]>=3.7.5,<5.0
+        - pypi:
+            package: psycopg[binary]>=3.2,<4.0
 
 targets:
   dev:
@@ -93,7 +105,7 @@ targets:
             spec:
               environment_version: "4"
               dependencies:
-                - ./dist/model_landscape-*.whl
+                - ./dist/model_landscape-*.whl[app]
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
   prod:

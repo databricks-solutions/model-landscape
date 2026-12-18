@@ -40,22 +40,22 @@ resources:
             source: WORKSPACE
           environment_key: monitor_runtime
 
-      # Wheel dependencies come from each package's pyproject.toml. List only
-      # what the notebooks import beyond them (full mlflow for model flavors,
-      # xgboost for the tutorial model).
+      # Wheel dependencies come from pyproject.toml: notebook 01 needs only the
+      # core Lens SDK; notebook 02 also drives the refresh engine, so it adds
+      # the [app] extra. List only what the notebooks import beyond the wheel
+      # (full mlflow for model flavors, xgboost for the tutorial model).
       environments:
         - environment_key: tutorial_runtime
           spec:
             environment_version: "4"
             dependencies:
-              - ../dist/mlflow_lens-*.whl
+              - ../dist/model_landscape-*.whl
               - mlflow>=2.20
               - xgboost>=2.0
         - environment_key: monitor_runtime
           spec:
             environment_version: "4"
             dependencies:
-              - ../dist/model_landscape-*.whl
-              - ../dist/mlflow_lens-*.whl
+              - ../dist/model_landscape-*.whl[app]
               - mlflow>=2.20
               - xgboost>=2.0

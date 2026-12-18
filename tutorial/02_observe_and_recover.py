@@ -270,9 +270,9 @@ print("Fleet overview · Drift Analysis · Performance · Data Quality · Incide
 
 # COMMAND ----------
 
+import xgboost as xgb
 from mlflow import MlflowClient
 from sklearn.metrics import f1_score, precision_score, recall_score
-import xgboost as xgb
 
 mlflow.set_experiment(EXPERIMENT_PATH)
 client = MlflowClient()
@@ -310,8 +310,8 @@ with mlflow.start_run(run_name="xgboost_v2_retrained") as retrain_run:
     mlflow.sklearn.log_model(model_v2, artifact_path="model", input_example=X_test.head(5))
 
     # Lens panels for v2 so the warehouse app can diff v1 vs v2 visually
-    from mlflow_lens.classifier import classification_report, confusion_matrix, roc_auc
-    from mlflow_lens.model_selection import feature_importances
+    from model_landscape.lens.classifier import classification_report, confusion_matrix, roc_auc
+    from model_landscape.lens.model_selection import feature_importances
     roc_auc(model_v2, X_test, y_test, log=True)
     confusion_matrix(model_v2, X_test, y_test, labels=[0, 1], log=True)
     classification_report(model_v2, X_test, y_test, log=True)

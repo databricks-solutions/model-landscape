@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  root-tests:
-    name: Root app tests
+  tests:
+    name: Tests (app and Lens)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,33 +27,12 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             pyproject.toml
-            mlflow-lens/pyproject.toml
 
       - name: Install Python
         run: uv python install 3.12
 
-      - name: Run root tests
+      - name: Run tests
         run: uv run --extra dev pytest -q tests
-
-  mlflow-lens-tests:
-    name: mlflow-lens tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          cache-dependency-glob: |
-            uv.lock
-            mlflow-lens/pyproject.toml
-
-      - name: Install Python
-        run: uv python install 3.12
-
-      - name: Run mlflow-lens tests
-        run: uv run --package mlflow-lens --extra dev pytest -q mlflow-lens/tests
 
   docs:
     name: Docs check
@@ -68,13 +47,12 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             pyproject.toml
-            mlflow-lens/pyproject.toml
 
       - name: Install Python
         run: uv python install 3.12
 
       - name: Install dependencies
-        run: uv sync --all-packages --extra dev
+        run: uv sync --extra dev
 
       - name: Check API reference is up to date
         run: uv run python scripts/build_api_docs.py --check
@@ -95,32 +73,40 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             pyproject.toml
-            mlflow-lens/pyproject.toml
 
       - name: Install Python
         run: uv python install 3.12
 
-      - name: Build both wheels
-        run: |
-          uv build --wheel --out-dir dist
-          uv build --wheel --out-dir dist mlflow-lens
+      - name: Build the wheel
+        run: uv build --wheel --out-dir dist
 
-      - name: Smoke install both wheels
+      - name: Smoke install the core wheel (Lens only, no app dependencies)
         run: |
           uv venv /tmp/model-landscape-smoke --python 3.12
           uv pip install --python /tmp/model-landscape-smoke/bin/python dist/*.whl
           cd /tmp
           /tmp/model-landscape-smoke/bin/python -c "
-          import importlib.metadata
-          import mlflow_lens
-          import model_landscape
-          from mlflow_lens.classifier import confusion_matrix
+          import importlib.metadata, importlib.util
+          import model_landscape.lens
+          from model_landscape.lens.classifier import roc_auc
+          for name in ('dash', 'psycopg', 'databricks.sql'):
+              try:
+                  found = importlib.util.find_spec(name) is not None
+              except ModuleNotFoundError:
+                  found = False
+              assert not found, name + ' must not be a core dependency'
+          assert importlib.metadata.version('model-landscape') == '0.3.0'
+          assert model_landscape.lens.__version__ == '0.3.0', model_landscape.lens.__version__
+          assert callable(roc_auc)
+          print('OK: model_landscape.lens 0.3.0 imports from the core wheel')
+          "
+
+      - name: Smoke install the wheel with the app extra
+        run: |
+          uv pip install --python /tmp/model-landscape-smoke/bin/python "$(ls dist/*.whl)[app]"
+          cd /tmp
+          /tmp/model-landscape-smoke/bin/python -c "
           from model_landscape.app import create_app
-          assert importlib.metadata.version('model-landscape') == '0.2.0'
-          assert importlib.metadata.version('mlflow-lens') == '0.2.0'
-          assert model_landscape.__version__ == '0.2.0', model_landscape.__version__
-          assert mlflow_lens.__version__ == '0.2.0', mlflow_lens.__version__
           assert callable(create_app)
-          assert confusion_matrix is not None
-          print('OK: model_landscape and mlflow_lens 0.2.0 import from built wheels')
+          print('OK: model_landscape.app imports with the [app] extra')
           "

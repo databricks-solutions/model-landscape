@@ -32,10 +32,9 @@ run() {
     "$@"
     results+=("PASS: $current")
 }
-run "Dependency sync ($mode)" uv sync --all-packages --extra dev "$mode"
+run "Dependency sync ($mode)" uv sync --extra dev "$mode"
 run "Ruff lint" uv run --no-sync ruff check .
 run "Ruff format" uv run --no-sync ruff format --check .
 run "MLflow compatibility (floor, latest 2.x, latest 3.x)" uv run --no-sync python scripts/check_mlflow.py
-run "Root pytest (tests/)" uv run --no-sync python -m pytest tests -v --tb=short
-run "SDK pytest (mlflow-lens/tests/)" uv run --no-sync python -m pytest -c mlflow-lens/pyproject.toml mlflow-lens/tests -v --tb=short
+run "Pytest (tests/, including tests/lens/)" uv run --no-sync python -m pytest tests -v --tb=short
 run "API reference up to date" uv run --no-sync python scripts/build_api_docs.py --check
