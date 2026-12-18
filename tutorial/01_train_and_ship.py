@@ -30,7 +30,7 @@
 # MAGIC
 # MAGIC 100k e-commerce transactions with a realistic fraud signal: higher amounts,
 # MAGIC lower device trust, far from home, and new accounts all increase fraud
-# MAGIC probability. About 5% are fraudulent — a realistic class imbalance.
+# MAGIC probability. About 8% are fraudulent — a realistic class imbalance.
 # MAGIC We split 80/20 by time so the test set is genuinely "the future".
 # MAGIC
 # MAGIC The data generator is the **single source of truth** for fraud feature
