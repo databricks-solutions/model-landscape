@@ -1770,7 +1770,7 @@ def _review_summary(
     lakebase_database_name: str | None,
     mlflow_experiment_name: str | None,
     mlflow_registered_model_name: str | None,
-    mlflow_lens_artifacts: dict | None = None,
+    lens_artifacts: dict | None = None,
 ) -> html.Div:
     label_source = (
         str(labels_table or "").strip()
@@ -1797,7 +1797,7 @@ def _review_summary(
         and str(baseline_end or "").strip()
         else build_default_baseline(int(baseline_days or 7))
     )
-    mlflow_lens_text = _format_mlflow_lens_artifacts(mlflow_lens_artifacts)
+    lens_text = _format_lens_artifacts(lens_artifacts)
     rows = [
         (
             "Control Plane",
@@ -1833,7 +1833,7 @@ def _review_summary(
             or (mlflow_experiment_name or "").strip()
             or "Not linked",
         ),
-        ("mlflow-lens artifacts", mlflow_lens_text) if mlflow_lens_text else None,
+        ("Lens artifacts", lens_text) if lens_text else None,
         (
             "Lakebase Session",
             f"{(lakebase_instance_name or '').strip()} / {(lakebase_database_name or '').strip()}"
@@ -1846,7 +1846,7 @@ def _review_summary(
     return _render_frame(frame, empty_message="")
 
 
-def _format_mlflow_lens_artifacts(artifacts: dict | None) -> str:
+def _format_lens_artifacts(artifacts: dict | None) -> str:
     if not isinstance(artifacts, dict):
         return ""
     types = [
@@ -1879,7 +1879,7 @@ def _training_context_block(config: MonitorConfig) -> object:
         [
             _render_frame(pd.DataFrame(rows), "No MLflow lineage linked."),
             dbc.Alert(
-                "Model Landscape discovers mlflow-lens artifacts from linked run tags during onboarding: lens.has_summary, lens.has_drift, and lens.panel.<type>. Production monitoring does not require those artifacts.",
+                "Model Landscape discovers Lens artifacts from linked run tags during onboarding: lens.has_summary, lens.has_drift, and lens.panel.<type>. Production monitoring does not require those artifacts.",
                 color="secondary",
                 className="py-2 mt-3 mb-0",
             ),
@@ -2248,9 +2248,7 @@ def register_callbacks(app) -> None:
                 lakebase_database_name=lakebase_database_name,
                 mlflow_experiment_name=mlflow_experiment_name,
                 mlflow_registered_model_name=mlflow_registered_model_name,
-                mlflow_lens_artifacts=((scan_data or {}).get("discovery") or {}).get(
-                    "mlflow_lens_artifacts"
-                )
+                lens_artifacts=((scan_data or {}).get("discovery") or {}).get("lens_artifacts")
                 if isinstance(scan_data, dict)
                 else None,
             )
@@ -2581,9 +2579,9 @@ def register_callbacks(app) -> None:
                 },
             },
         }
-        lens_artifacts = discovery.mlflow_lens_artifacts
+        lens_artifacts = discovery.lens_artifacts
         if lens_artifacts.available:
-            store["discovery"]["mlflow_lens_artifacts"] = {
+            store["discovery"]["lens_artifacts"] = {
                 "run_id": lens_artifacts.run_id or "",
                 "lens_version": lens_artifacts.lens_version or "",
                 "has_summary": lens_artifacts.has_summary,
@@ -2637,10 +2635,8 @@ def register_callbacks(app) -> None:
                 )
             )
         if lens_artifacts.available:
-            artifact_text = _format_mlflow_lens_artifacts(
-                store["discovery"].get("mlflow_lens_artifacts")
-            )
-            status_items.append((f"Detected mlflow-lens artifacts: {artifact_text}.", "info"))
+            artifact_text = _format_lens_artifacts(store["discovery"].get("lens_artifacts"))
+            status_items.append((f"Detected Lens artifacts: {artifact_text}.", "info"))
         status_items.extend((warning, "warning") for warning in discovery.warnings[:4])
         status = _status_block(status_items)
         preview_div = html.Div(
