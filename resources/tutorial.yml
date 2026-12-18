@@ -12,6 +12,10 @@ resources:
           default: model_landscape_tutorial
         - name: sql_warehouse_id
           default: ${var.sql_warehouse_id}
+        - name: control_plane_catalog
+          default: ${var.control_plane_catalog}
+        - name: control_plane_schema
+          default: ${var.control_plane_schema}
       tasks:
         - task_key: 01_train_and_ship
           notebook_task:
@@ -31,6 +35,8 @@ resources:
               catalog: "{{job.parameters.catalog}}"
               schema: "{{job.parameters.schema}}"
               sql_warehouse_id: "{{job.parameters.sql_warehouse_id}}"
+              control_plane_catalog: "{{job.parameters.control_plane_catalog}}"
+              control_plane_schema: "{{job.parameters.control_plane_schema}}"
             source: WORKSPACE
           environment_key: monitor_runtime
 

@@ -161,8 +161,13 @@ if not SQL_WAREHOUSE_ID:
     SQL_WAREHOUSE_ID = warehouses[0].id
     print(f"Using warehouse: {warehouses[0].name} ({SQL_WAREHOUSE_ID})")
 
-OBSERVABILITY_CATALOG = "model_observability"
-OBSERVABILITY_SCHEMA = "control_plane"
+# Write to the same control plane the app reads. The bundle job passes the
+# app's control_plane_catalog / control_plane_schema; the defaults are only
+# for running the notebook by hand.
+dbutils.widgets.text("control_plane_catalog", "model_observability", "Control-plane catalog")
+dbutils.widgets.text("control_plane_schema", "control_plane", "Control-plane schema")
+OBSERVABILITY_CATALOG = dbutils.widgets.get("control_plane_catalog").strip() or "model_observability"
+OBSERVABILITY_SCHEMA = dbutils.widgets.get("control_plane_schema").strip() or "control_plane"
 obs = f"{OBSERVABILITY_CATALOG}.{OBSERVABILITY_SCHEMA}"
 
 from model_landscape.services.control_plane import build_repository
@@ -172,7 +177,8 @@ repository = build_repository(
     catalog=OBSERVABILITY_CATALOG,
     schema=OBSERVABILITY_SCHEMA,
 )
-repository.ensure_control_plane(create_catalog=True)
+# Creates the schema and tables if missing; the catalog must already exist.
+repository.ensure_control_plane()
 print(f"✓ Observability store ready at {obs}")
 
 # COMMAND ----------
