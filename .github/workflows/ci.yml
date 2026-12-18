@@ -1,6 +1,7 @@
 name: ci
 
 # Merge checks only: tests, lint, docs, lockfile sync, and a wheel smoke test.
+# Spark integration tests run on Databricks instead (resources/tests_job.yml).
 # Nothing here publishes, deploys, uses secrets, or writes to the GitHub API.
 on:
   pull_request:
@@ -36,13 +37,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Every third-party package is hash-locked (exported from uv.lock).
-      # Wheels only, except pyspark, which publishes only an sdist; it is
-      # built without build isolation against the hash-locked setuptools.
+      # Every third-party package is hash-locked (exported from uv.lock) and
+      # installed as a wheel. pyspark is pruned from this lock: it ships only a
+      # 450 MB sdist, and the Spark tests that need it skip here and run on
+      # Databricks (resources/tests_job.yml, MODEL_LANDSCAPE_REQUIRE_SPARK=1).
+      # Hash-locked setuptools builds the two local packages (editable).
       - name: Install locked dependencies
         run: |
           python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
-          python -m pip install --require-hashes --only-binary=:all: --no-binary=pyspark --no-build-isolation --no-deps -r .github/ci/requirements-ci.txt
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/requirements-ci.txt
           python -m pip install --no-deps --no-build-isolation -e . -e ./mlflow-lens
 
       - name: Lint
@@ -72,7 +75,7 @@ jobs:
       - name: Install locked dependencies
         run: |
           python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
-          python -m pip install --require-hashes --only-binary=:all: --no-binary=pyspark --no-build-isolation --no-deps -r .github/ci/requirements-ci.txt
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/requirements-ci.txt
           python -m pip install --no-deps --no-build-isolation -e . -e ./mlflow-lens
 
       - name: Run mlflow-lens tests
@@ -96,7 +99,7 @@ jobs:
       - name: Install locked dependencies
         run: |
           python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/build-requirements.txt
-          python -m pip install --require-hashes --only-binary=:all: --no-binary=pyspark --no-build-isolation --no-deps -r .github/ci/requirements-ci.txt
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r .github/ci/requirements-ci.txt
           python -m pip install --no-deps --no-build-isolation -e . -e ./mlflow-lens
 
       - name: Check API reference is up to date
@@ -128,7 +131,7 @@ jobs:
       # uv export --frozen reads only uv.lock; it makes no network calls.
       - name: Compare exports with the committed files
         run: |
-          uv export --frozen --all-packages --all-extras --no-emit-workspace --format requirements-txt -o .github/ci/requirements-ci.txt -q
+          uv export --frozen --all-packages --all-extras --no-emit-workspace --prune pyspark --format requirements-txt -o .github/ci/requirements-ci.txt -q
           uv export --frozen --all-packages --no-emit-workspace --format requirements-txt -o .github/ci/requirements-runtime.txt -q
           git diff --exit-code -- .github/ci/requirements-ci.txt .github/ci/requirements-runtime.txt
 
