@@ -16,3 +16,4 @@
 /mlflow-lens/pyproject.toml @ScottHMcKean
 /requirements.txt @ScottHMcKean
 /CODEOWNERS @ScottHMcKean
+/.githooks/ @ScottHMcKean
