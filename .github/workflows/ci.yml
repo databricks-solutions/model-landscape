@@ -32,6 +32,12 @@ jobs:
       - name: Install Python
         run: uv python install 3.12
 
+      - name: Lint
+        run: uv run --frozen --extra dev ruff check .
+
+      - name: Check formatting
+        run: uv run --frozen --extra dev ruff format --check .
+
       - name: Run root tests
         run: uv run --extra dev pytest -q tests
 
