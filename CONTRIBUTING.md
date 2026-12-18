@@ -7,7 +7,7 @@ This repository is maintained by Databricks and intended for contributions from 
 - **Python**: Follow PEP 8 conventions
 - **Documentation**: Add to docs/ folder
 - **Type hints**: Include type annotations for public functions
-- **Naming**: Use lowercase with hyphens for distribution directories (for example `mlflow-lens`)
+- **Naming**: Use lowercase with hyphens for distribution names (for example `model-landscape`) and lowercase with underscores for Python packages (for example `model_landscape.lens`)
 
 ## Local checks and hooks
 
@@ -19,10 +19,10 @@ scripts/check.sh
 scripts/check.sh --frozen
 ```
 
-The script syncs all workspace packages with the dev extra, checks ruff
+The script syncs the package with the dev extra, checks ruff
 lint and formatting, checks the SDK and app MLflow integration on the declared
-floors and latest MLflow 2.x/3.x in isolated environments, runs root and SDK pytest
-separately, and checks that `docs/api.md` matches the SDK docstrings. Default `--locked` sync verifies the
+floors and latest MLflow 2.x/3.x in isolated environments, runs the pytest suite
+(including the Lens tests in `tests/lens/`), and checks that `docs/api.md` matches the SDK docstrings. Default `--locked` sync verifies the
 lock; `--frozen` uses it without registry revalidation. Neither mode updates the
 lockfile. Failed steps stop the script and print a failure summary.
 
@@ -58,7 +58,7 @@ MODEL_LANDSCAPE_CHECK_ON_PUSH=1 MODEL_LANDSCAPE_CHECK_FROZEN=1 git push
 
 The 16 tests in `tests/test_spark_refresh.py` skip when local Spark cannot
 start. The existing serverless test job in `resources/tests_job.yml` invokes
-`tests/run_pytest.py` for both root and SDK suites. Run an already deployed job
+`tests/run_pytest.py` for the whole suite. Run an already deployed job
 with an explicitly chosen profile:
 
 ```bash

@@ -375,7 +375,7 @@
   <div class="arch-row">
     <div class="arch-box">
       <span class="arch-tag sdk">Python SDK</span>
-      <h3>mlflow-lens</h3>
+      <h3>Lens (<code>model_landscape.lens</code>)</h3>
       <p style="font-size:0.82rem;color:var(--gray-500);margin-bottom:0.75rem">Thin convenience layer on MLflow. Composes with <code>mlflow.start_run()</code>, never replaces it.</p>
       <ul>
         <li><code>experiment.auto_log_context()</code> -- workspace, cluster, git SHA</li>
@@ -401,7 +401,7 @@
     </div>
   </div>
   <div class="engine-callout">
-    <code>mlflow_lens.analytics.drift</code> -- canonical drift math (PSI + KL + JS with stable histogram edges). SDK owns the engine. App consumes it.
+    <code>model_landscape.analytics.drift</code> -- one drift engine (PSI + KL + JS with stable histogram edges), shared by the SDK and the app.
   </div>
 </div>
 
@@ -459,7 +459,7 @@
     <div class="card">
       <div class="card-icon">&#128736;</div>
       <h3>Training + production in one tool</h3>
-      <p>The mlflow-lens SDK enriches training experiments. The app monitors production inference. Both share the same drift analytics engine.</p>
+      <p>The Lens SDK enriches training experiments. The app monitors production inference. Both share the same drift analytics engine.</p>
     </div>
     <div class="card">
       <div class="card-icon">&#128640;</div>

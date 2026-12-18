@@ -2,7 +2,7 @@
 
 Working notes for the people shipping Model Landscape. Keep it short —
 when something becomes long-lived, move it into the docs
-(`docs/`) or `mlflow-lens/RELEASING.md`.
+(`docs/`) or [`docs/releasing.md`](docs/releasing.md).
 
 ## Checks and automation
 
@@ -10,15 +10,16 @@ GitHub Actions is disabled pending legal approval. Existing workflows remain
 unchanged for future use; they do not currently run on PRs or tag pushes.
 Every PR must include `scripts/check.sh` output. Use `scripts/check.sh --frozen`
 when a configured uv mirror differs from the lockfile registry. The script runs
-ruff, both pytest suites, gallery generation, and the strict docs build.
+ruff, the MLflow compatibility matrix, the pytest suite (app tests plus the
+Lens tests in `tests/lens/`), and the API reference check.
 
 Run `uv run model-landscape-init-hooks` once per clone. Pre-commit keeps ruff;
 `MODEL_LANDSCAPE_CHECK_ON_PUSH=1 git push` opts into the full pre-push check.
 Add `MODEL_LANDSCAPE_CHECK_FROZEN=1` for mirror-configured machines.
 
 The root suite includes 16 Spark refresh tests that can skip locally. The
-existing serverless job (`resources/tests_job.yml`) runs both root and SDK
-suites through `tests/run_pytest.py`. Run an already deployed job with
+existing serverless job (`resources/tests_job.yml`) runs the whole suite
+through `tests/run_pytest.py`. Run an already deployed job with
 `databricks bundle run run_tests --profile <profile>` (add `-t warehouse_only`
 when appropriate). Choose the profile explicitly and include Spark job results
 for Spark changes. See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -46,42 +47,23 @@ local Chrome to export the PNGs.
 
 | Branch | Head | Status |
 |---|---|---|
-| `main` | published code (`_version.py` = `0.1.0`) | stable, no `mlflow-lens-v*` release tag yet |
-| `dev` | integration branch | tracks merged feature work |
-| `mlflow-lens-evolution` | this branch | doc polish + apx patterns + version bump to `0.2.0`; **not yet merged** |
+| `main` | published code | stable |
+| `dev` | integration branch | one `model-landscape` package at `0.3.0`, unreleased |
 
-No GitHub Releases exist yet. The release workflow
-(`.github/workflows/mlflow-lens-release.yml`) will, after approval, fire only on
-`mlflow-lens-v*` tag push — merging a branch into `main` doesn't ship
-anything. Shipping is always a deliberate tag-and-push step.
+The only published release is the deprecated `mlflow-lens-v0.2.0` SDK
+wheel. The release workflow (`.github/workflows/release.yml`) will, after
+approval, fire only on a `vX.Y.Z` tag push; merging a branch into `main`
+doesn't ship anything. Shipping is always a deliberate tag-and-push step.
 
-## Path to the next release (mlflow-lens-v0.2.0)
+## Path to the next release (v0.3.0)
 
-The full runbook is in [`mlflow-lens/RELEASING.md`](mlflow-lens/RELEASING.md).
-The concrete next steps for this product cycle:
+The full runbook is in [`docs/releasing.md`](docs/releasing.md):
 
-1. Open a PR from `mlflow-lens-evolution` into `dev` (or directly to
-   `main` if skipping the staging step). It carries the
-   `_version.py` bump from `0.1.0` → `0.2.0` along with the panel
-   work, docs site, apx pattern adoption, and the ruff format pass.
-2. Land the PR through to `main`.
-3. From `main`:
-
-   ```bash
-   git checkout main && git pull
-   git tag mlflow-lens-v0.2.0
-   git push origin mlflow-lens-v0.2.0
-   ```
-
-4. After Actions approval, the release workflow runs the parity check (passes — `_version.py`
-   is `0.2.0`), builds the wheel + sdist, `twine check`s, smoke-installs
-   into a clean venv, and publishes the GitHub Release with the wheel,
-   sdist, and `SHA256SUMS` attached.
-
-If the parity check fails because `_version.py` and the tag suffix
-don't match, the recovery is: delete the bad tag
-(`git push --delete origin mlflow-lens-v0.2.0`), fix the version
-file, re-tag.
+1. Land `dev` in `main` through a PR.
+2. Tag `main` with `v0.3.0` and push the tag.
+3. Build, smoke-install (core, then `[app]`), and publish the GitHub Release
+   manually until Actions is approved.
+4. Mark the `mlflow-lens-v0.2.0` release as deprecated in its release notes.
 
 ## In flight
 
@@ -91,14 +73,14 @@ file, re-tag.
 ## Conventions worth keeping
 
 - One coherent stream of work = one feature branch = one PR. Use
-  commits within the PR for logical separation (see the
-  `feature/split-mlflow-lens` PR shape).
+  commits within the PR for logical separation.
 - `databricks bundle deploy` rebuilds the wheel via the `artifacts`
   block — don't run `uv build` manually before deploying.
 - The pre-commit hook (`.githooks/pre-commit`) runs ruff against
   staged Python files. Run `uv run model-landscape-init-hooks` once
   per fresh clone to wire it.
-- Don't add Databricks-notebook code to `model_landscape/` or
-  `mlflow-lens/src/` — those are pure Python packages that ruff lints
-  with local checks. Notebooks (`tutorial/`, `notebooks/`) are excluded from lint
+- Don't add Databricks-notebook code to `model_landscape/` (including
+  `model_landscape/lens/`): it is a pure Python package that ruff lints
+  with local checks. Keep app-only imports (Dash, the SQL connector,
+  psycopg) out of `model_landscape/lens/`. Notebooks (`tutorial/`, `notebooks/`) are excluded from lint
   because of `%run` and implicit globals.

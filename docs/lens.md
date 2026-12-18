@@ -1,30 +1,38 @@
-# mlflow-lens
+# Lens SDK
 
-MLflow enrichment SDK for training-time observability. Adds structured run
+Lens (`model_landscape.lens`) is the training-time SDK in the
+`model-landscape` package. It works with MLflow: it adds structured run
 summaries, training-time drift detection, compute-context tags, and standard
 classification/regression panels (confusion matrix, ROC, feature importance)
 to any MLflow tracking run.
 
+> Lens was previously published as the separate `mlflow-lens` package
+> (`import mlflow_lens`). That package is deprecated; replace `mlflow_lens.X`
+> imports with `model_landscape.lens.X`. See the
+> [changelog](changelog.md#030--unreleased) for details.
+
 ## Designed for Serverless env v5 (ML)
 
-`mlflow-lens` targets the **Databricks Serverless environment version 5 ML**
+Lens targets the **Databricks Serverless environment version 5 ML**
 base environment (`workspace-base-environments/databricks_ml_v5`) and the
-equivalent Databricks Runtime for ML. Its dependencies are pinned with
-floor-only bounds against exactly what env v5 ships, so it installs without
-downgrading anything the runtime already provides:
+equivalent Databricks Runtime for ML. The package's core dependencies (no
+extras) are pinned with floor-only bounds against exactly what env v5 ships, so
+it installs without downgrading anything the runtime already provides:
 
-| Dependency      | Env v5 ships | mlflow-lens requires |
-| --------------- | ------------ | -------------------- |
-| Python          | 3.12.3       | `>=3.10`             |
-| mlflow-skinny   | 3.8.1        | `>=2.20`             |
-| numpy           | 2.1.3        | `>=1.26`             |
-| pandas          | 2.2.3        | `>=2.2`              |
-| plotly          | 5.24.1       | `>=5.24`             |
-| scikit-learn    | 1.6.1        | `>=1.5`              |
+| Dependency      | Env v5 ships | model-landscape requires |
+| --------------- | ------------ | ------------------------ |
+| Python          | 3.12.3       | `>=3.10`                 |
+| mlflow-skinny   | 3.8.1        | `>=2.20`                 |
+| numpy           | 2.1.3        | `>=1.26`                 |
+| pandas          | 2.2.3        | `>=2.2`                  |
+| plotly          | 5.24.1       | `>=5.24`                 |
+| scikit-learn    | 1.6.1        | `>=1.5`                  |
 
-Because every runtime dependency is already present in env v5, installing with
-`--no-deps` (see below) is the recommended path there — pip then adds only
-`mlflow-lens` itself and leaves the runtime's MLflow 3.x stack untouched. The
+Because every core dependency is already present in env v5, installing with
+`--no-deps` (see below) is the recommended path there: pip then adds only
+`model-landscape` itself and leaves the runtime's MLflow 3.x stack untouched.
+The app-only dependencies (Dash, the Databricks SQL connector, psycopg) live in
+the `[app]` extra, and importing `model_landscape.lens` never imports them. The
 compatibility check tests MLflow 2.20.0, latest 2.x, and latest 3.x in isolated
 environments. Run `uv run --frozen --extra dev python scripts/check_mlflow.py`
 from the repository root. MLflow 3-only LoggedModel tests skip on 2.x.
@@ -32,28 +40,26 @@ from the repository root. MLflow 3-only LoggedModel tests skip on 2.x.
 Verify installed versions before using `--no-deps` on another Serverless or DBR ML
 environment. The package metadata keeps floor-only bounds for managed runtimes;
 the test matrix covers MLflow 2.x and 3.x, and does not certify future majors.
-See the [runtime support guide](../docs/getting_started.md#supported-mlflow-and-runtime-environments)
+See the [runtime support guide](getting_started.md#supported-mlflow-and-runtime-environments)
 for SDK requirements and the separate app refresh environment versions.
 
 ## Install
 
-### From source (works today)
-
-Until a release wheel is published, install straight from this repo. The
-package lives in the `mlflow-lens/` subdirectory:
+No 0.3.0 release wheel is published yet; a release wheel follows (see
+[releasing](releasing.md)). Until then, install from the `dev` branch:
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev"
 ```
 
 On a Databricks runtime that already provides the dependencies (Serverless
 env v5, DBR ML), add `--no-deps` so pip never touches the runtime's packages:
 
 ```bash
-pip install --no-deps "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install --no-deps "git+https://github.com/databricks-solutions/model-landscape.git@dev"
 ```
 
-On Serverless env v5, reference it from your job's environment spec — use a
+On Serverless env v5, reference it from your job's environment spec. Use a
 base environment **or** `environment_version`, not both:
 
 ```yaml
@@ -62,81 +68,59 @@ environments:
     spec:
       base_environment: workspace-base-environments/databricks_ml_v5
       dependencies:
-        - "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+        - "git+https://github.com/databricks-solutions/model-landscape.git@dev"
 ```
 
-### From a GitHub Release
+Extras:
 
-Once a release is cut, `mlflow-lens` is distributed through GitHub Releases on
-this repo (not PyPI). Pin to a specific version:
+| Extra | Adds | Needed for |
+| --- | --- | --- |
+| (none) | `mlflow-skinny`, `numpy`, `pandas`, `plotly`, `scikit-learn` | Everything in `model_landscape.lens` except the rows below |
+| `[spark]` | `pyspark` | `model_landscape.lens.export.to_delta` |
+| `[shap]` | `shap` | `model_landscape.lens.feature_importance.shap_importance` |
+| `[app]` | `dash`, `dash-bootstrap-components`, `databricks-sdk`, `databricks-sql-connector[pyarrow]`, `psycopg[binary]` | The Databricks App, refresh job, and setup; not needed for Lens |
+| `[dev]` | all of the above plus `pytest`, `ruff`, `xgboost`, `lightgbm` | Local development |
 
 ```bash
-pip install "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
-```
-
-Find the latest version at
-[/releases](https://github.com/databricks-solutions/model-landscape/releases?q=mlflow-lens)
-and substitute the tag/version above.
-
-In `pyproject.toml`:
-
-```toml
-dependencies = [
-  "mlflow-lens @ https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl",
-]
-```
-
-For the Spark `export` module (`mlflow_lens.export.to_delta`), append the
-`[spark]` extra:
-
-```bash
-pip install "https://.../mlflow_lens-0.2.0-py3-none-any.whl[spark]"
-```
-
-Each release attaches a `SHA256SUMS` file. To verify the wheel before installing:
-
-```bash
-curl -LO https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/SHA256SUMS
-curl -LO https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl
-sha256sum -c SHA256SUMS
+pip install "model-landscape[spark] @ git+https://github.com/databricks-solutions/model-landscape.git@dev"
 ```
 
 ## Usage
 
 ```python
 import mlflow
-import mlflow_lens
+from model_landscape import lens
 
 with mlflow.start_run() as run:
     # ... train your model ...
 
     # Workspace + git context, dataset signatures, env capture
-    mlflow_lens.experiment.log_context()
+    lens.experiment.auto_log_context()
 
     # Structured summary artifact
-    mlflow_lens.summary.log_summary(model=model, metrics={"f1": 0.92})
+    lens.summary.log(task="classification", primary_metric="f1", score=0.92)
 
     # Training-time feature/prediction drift vs a reference run
-    mlflow_lens.drift.log_drift(
+    lens.drift.log_drift(
         reference_run_id="abc123",
         features=X_test,
         predictions=y_pred,
     )
 
     # Confusion / ROC / feature-importance panels (see "Visualization panels")
-    from mlflow_lens.classifier import confusion_matrix, roc_auc
+    from model_landscape.lens.classifier import confusion_matrix, roc_auc
 
     confusion_matrix(model, X_test, y_test, log=True)
     roc_auc(model, X_test, y_test, log=True)
 
     # Cluster context tags (lens.cluster_id); no cost is computed
-    mlflow_lens.cost.log_cost_context()
+    lens.cost.log_cost_context()
 ```
 
 ## Visualization panels
 
-Panels live in three packages — `mlflow_lens.classifier`, `mlflow_lens.regressor`,
-and `mlflow_lens.model_selection`. Each panel has **two ways to call it**:
+Panels live in three packages — `model_landscape.lens.classifier`, `model_landscape.lens.regressor`,
+and `model_landscape.lens.model_selection`. Each panel has **two ways to call it**:
 
 * **Model-based** — pass a fitted model and data, e.g.
   `confusion_matrix(model, X, y, log=True)`. Uses scikit-learn conventions
@@ -148,7 +132,7 @@ and `mlflow_lens.model_selection`. Each panel has **two ways to call it**:
 
 ```python
 import torch
-from mlflow_lens.classifier import roc_auc, confusion_matrix
+from model_landscape.lens.classifier import roc_auc, confusion_matrix
 
 # A PyTorch / native-booster model: compute predictions yourself, then pass arrays.
 probs = torch.softmax(net(X_test), dim=1).detach().cpu().numpy()
@@ -188,7 +172,7 @@ and pass them to `shap_importance.from_shap_values(...)`.
 
 ### SHAP feature importance
 
-`mlflow_lens.feature_importance.shap_importance` computes global importance as
+`model_landscape.lens.feature_importance.shap_importance` computes global importance as
 the mean absolute SHAP value per feature and emits the same
 `feature_importance` panel type as `model_selection.feature_importances`. The
 explainer is auto-selected: `shap.TreeExplainer` for tree models (scikit-learn
@@ -199,7 +183,7 @@ Requires the `[shap]` extra (`shap` is already present in the Serverless env v5
 ML base environment, so `--no-deps` installs need nothing extra there):
 
 ```python
-from mlflow_lens.feature_importance import shap_importance
+from model_landscape.lens.feature_importance import shap_importance
 
 # Auto-detects TreeExplainer; X may be a DataFrame (names inferred) or array.
 shap_importance(model, X_test, top_n=20, log=True)
@@ -216,25 +200,23 @@ shap_importance.from_shap_values(feature_names, shap_values, top_n=20, log=True)
 
 | Module | Purpose |
 |---|---|
-| `mlflow_lens.experiment` | Workspace, git, env, and dataset context logging |
-| `mlflow_lens.summary` | Structured run summaries as JSON artifacts |
-| `mlflow_lens.drift` | PSI / KL / JS drift between training runs |
-| `mlflow_lens.classifier` | Confusion matrix, ROC, PR, classification report, threshold panels |
-| `mlflow_lens.regressor` | Prediction-error, residuals, alpha-selection panels |
-| `mlflow_lens.model_selection` | Learning/validation curves, feature importances, CV scores |
-| `mlflow_lens.feature_importance` | SHAP feature importance (auto Tree/Kernel explainer; requires `[shap]`) |
-| `mlflow_lens.panels` | Low-level `log_panel(panel_type, data, ...)` JSON writer |
-| `mlflow_lens.cost` | Cluster-ID context tags for later joins; does not compute cost |
-| `mlflow_lens.export` | Export run summaries to Delta (requires `[spark]` extra) |
+| `model_landscape.lens.experiment` | Workspace, git, env, and dataset context logging |
+| `model_landscape.lens.summary` | Structured run summaries as JSON artifacts |
+| `model_landscape.lens.drift` | PSI / KL / JS drift between training runs |
+| `model_landscape.lens.classifier` | Confusion matrix, ROC, PR, classification report, threshold panels |
+| `model_landscape.lens.regressor` | Prediction-error, residuals, alpha-selection panels |
+| `model_landscape.lens.model_selection` | Learning/validation curves, feature importances, CV scores |
+| `model_landscape.lens.feature_importance` | SHAP feature importance (auto Tree/Kernel explainer; requires `[shap]`) |
+| `model_landscape.lens.panels` | Low-level `log_panel(panel_type, data, ...)` JSON writer |
+| `model_landscape.lens.cost` | Cluster-ID context tags for later joins; does not compute cost |
+| `model_landscape.lens.export` | Export run summaries to Delta (requires `[spark]` extra) |
 
 ## License
 
-Licensed under the Databricks License. See [LICENSE.md](LICENSE.md).
+Licensed under the Databricks License. See [LICENSE.md](../LICENSE.md).
 
 ## Source
 
-This SDK is developed in
-[databricks-solutions/model-landscape](https://github.com/databricks-solutions/model-landscape)
-alongside the Model Landscape Databricks App that consumes the same drift
-and metric definitions. See [RELEASING.md](RELEASING.md) for the release
-process.
+Lens ships in the same package as the Model Landscape Databricks App, and both
+use the same drift engine (`model_landscape/analytics/drift.py`). See
+[releasing](releasing.md) for the release process.
