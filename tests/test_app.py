@@ -1178,7 +1178,72 @@ def test_render_drift_callback_reports_when_only_one_window_exists(monkeypatch) 
     )
 
     assert "Only one weekly comparison window is available" in str(result[1])
-    assert "Categorical features are stored" in str(result[1])
+    assert "Categorical features (segment) are included" in str(result[1])
+    assert "only numeric feature drift" not in str(result[1])
+
+
+def test_render_drift_callback_describes_categorical_drift_accurately(monkeypatch) -> None:
+    class _FakeBackend:
+        def get_monitor_config(self, model_id):
+            return SimpleNamespace(
+                contract=SimpleNamespace(
+                    categorical_columns=("merchant_category", "region"),
+                    feature_columns=("amount", "merchant_category", "region"),
+                    label_col="label",
+                ),
+                problem_type="classification",
+            )
+
+        def get_drift_results(self, model_id, granularity="daily", **kwargs):
+            rows = []
+            for period in ("2026-01-20", "2026-01-21"):
+                for feature, psi in (
+                    ("amount", 0.05),
+                    ("region", 0.31),
+                    ("merchant_category", 0.22),
+                ):
+                    rows.append(
+                        {
+                            "feature": feature,
+                            "period": period,
+                            "psi": psi,
+                            "js_divergence": psi / 4,
+                            "kl_divergence": psi / 2,
+                        }
+                    )
+            return pd.DataFrame(rows)
+
+    monkeypatch.setattr(callbacks_module, "_make_backend", lambda session_data: _FakeBackend())
+    app = create_app()
+    callback = app.callback_map[RENDER_DRIFT_CALLBACK]["callback"]
+    fn = getattr(callback, "__wrapped__", callback)
+
+    result = fn(
+        "/drift", "fraud_detector_v1", 0, {}, 0, "psi", "daily", 10, None, None, "all", "all", False
+    )
+
+    notes = str(result[1])
+    assert "only numeric feature drift" not in notes
+    assert "Categorical features (merchant_category, region) are included" in notes
+    assert f"top {callbacks_module.CATEGORICAL_DRIFT_TOP_N} categories" in notes
+    for container in (result[0], result[3]):
+        assert "region" in str(container)
+        assert "merchant_category" in str(container)
+
+
+def test_categorical_drift_note_skips_monitors_without_categorical_features() -> None:
+    config = SimpleNamespace(
+        contract=SimpleNamespace(categorical_columns=(), feature_columns=("amount",))
+    )
+
+    assert callbacks_module._categorical_drift_note(config) is None
+    assert callbacks_module._categorical_drift_note(None) is None
+
+
+def test_categorical_drift_top_n_matches_spark_refresh() -> None:
+    spark_refresh = pytest.importorskip("model_landscape.services.spark_refresh")
+
+    assert callbacks_module.CATEGORICAL_DRIFT_TOP_N == spark_refresh.CATEGORICAL_TOP_N
 
 
 def test_render_drift_callback_respects_top_n_selection(monkeypatch) -> None:
@@ -3728,10 +3793,84 @@ def test_sidebar_model_dropdown_uses_sidebar_specific_ellipsis_css() -> None:
     dropdown = sidebar.children[0].children[5]
 
     assert "model-landscape-sidebar-dropdown" in dropdown.className
-    assert ".model-landscape-sidebar-dropdown .Select-value-label" in styles.INDEX_STRING
-    assert ".model-landscape-sidebar-dropdown .VirtualizedSelectOption" in styles.INDEX_STRING
+    assert ".model-landscape-sidebar-dropdown .dash-dropdown-value" in styles.INDEX_STRING
     assert "text-overflow: ellipsis" in styles.INDEX_STRING
     assert "white-space: nowrap" in styles.INDEX_STRING
+
+
+def _css_block(css: str, selector: str) -> dict[str, str]:
+    marker = f"\n    {selector} {{\n"
+    start = css.index(marker) + len(marker)
+    body = css[start : css.index("}", start)]
+    declarations = {}
+    for declaration in body.split(";"):
+        if ":" in declaration:
+            name, value = declaration.split(":", 1)
+            declarations[name.strip()] = value.strip()
+    return declarations
+
+
+def _hex_luminance(value: str) -> float:
+    value = value.lstrip("#")
+    if len(value) == 3:
+        value = "".join(ch * 2 for ch in value)
+    channels = []
+    for index in (0, 2, 4):
+        channel = int(value[index : index + 2], 16) / 255
+        channels.append(
+            channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+        )
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def _contrast_ratio(foreground: str, background: str) -> float:
+    lighter, darker = sorted((_hex_luminance(foreground), _hex_luminance(background)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_dash4_dropdown_value_and_placeholder_are_readable_on_dark_theme() -> None:
+    # Dash 4 renders dcc.Dropdown as a button styled by --Dash-* variables whose
+    # defaults are a white fill with `color: inherit`; under DARKLY that made the
+    # selected sidebar model render white-on-white.
+    tokens = _css_block(styles.INDEX_STRING, "body")
+    fill = tokens["--Dash-Fill-Inverse-Strong"]
+
+    assert _contrast_ratio(tokens["--Dash-Text-Primary"], fill) >= 4.5
+    assert _contrast_ratio(tokens["--Dash-Text-Disabled"], fill) >= 4.5
+    assert _contrast_ratio(tokens["--Dash-Text-Strong"], fill) >= 4.5
+    assert "body .dash-dropdown-value { color: var(--Dash-Text-Primary); }" in styles.INDEX_STRING
+    assert "body .dash-dropdown-placeholder { color: var(--Dash-Text-Disabled); }" in (
+        styles.INDEX_STRING
+    )
+    # The react-select (Dash 2) selectors no longer match anything in Dash 4.
+    assert ".Select-value-label" not in styles.INDEX_STRING
+
+
+def test_populate_model_selector_value_matches_an_option_with_a_label(monkeypatch) -> None:
+    class _FakeBackend:
+        def list_models(self):
+            return [
+                {"id": "fraud_detector_v1", "name": "Fraud Detector"},
+                {"id": "rul_predictor_v1", "name": "Predictive Maintenance — RUL"},
+            ]
+
+    monkeypatch.setattr(callbacks_module, "_make_backend", lambda session_data: _FakeBackend())
+    app = create_app()
+    fn = _find_callback_by_output(app, "global-model-select")
+
+    for search, current, expected in (
+        ("", None, "fraud_detector_v1"),
+        ("?model=rul_predictor_v1", None, "rul_predictor_v1"),
+        ("", "rul_predictor_v1", "rul_predictor_v1"),
+        ("", "deleted_monitor", "fraud_detector_v1"),
+    ):
+        options, value = fn("/drift", search, None, {}, current)
+        selected = [option for option in options if option["value"] == value]
+
+        assert value == expected
+        assert len(selected) == 1
+        assert selected[0]["label"].strip()
+    assert options[1]["label"] == "Predictive Maintenance — RUL (rul_predictor_v1)"
 
 
 def test_performance_layout_keeps_controls_outside_loading_wrapper() -> None:
