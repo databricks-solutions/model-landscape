@@ -75,6 +75,6 @@ def make_monitor_config(
         drift_cadence_preset="daily",
         performance_cadence_preset="daily_7d_repair",
         schedule_enabled=True,
-        mlflow=MLflowLineage(experiment_name=mlflow_experiment) if mlflow_experiment else None,
+        mlflow=MLflowLineage(experiment_name=mlflow_experiment),
         created_by=created_by,
     )

@@ -169,6 +169,9 @@ class MonitorConfig:
     status: str = "active"
 
     def __post_init__(self) -> None:
+        if self.mlflow is None:
+            # Callers without MLflow lineage may pass None; persistence expects an object.
+            object.__setattr__(self, "mlflow", MLflowLineage())
         problem_type = normalize_problem_type(self.problem_type)
         drift = (self.drift_cadence_preset or "6h").strip().lower()
         performance = (self.performance_cadence_preset or "disabled").strip().lower()
