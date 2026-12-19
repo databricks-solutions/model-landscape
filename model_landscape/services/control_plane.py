@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 from datetime import timezone
 from typing import Any
 from uuid import uuid4
@@ -297,15 +298,35 @@ def _normalized_status_values(status: str | list[str] | tuple[str, ...] | None) 
 
 
 class ControlPlaneRepository:
+    """Reads and writes the control plane, and reads monitored source tables.
+
+    Two connections back the repository:
+
+    - ``warehouse`` runs every control-plane statement (monitor configs,
+      metrics, incidents). It is always the app service principal.
+    - ``source_warehouse`` runs every read of a monitored source or labels
+      table: onboarding scans and previews, column discovery, source
+      validation, and raw-row fallbacks. In the app it is the signed-in
+      user's connection (see ``services/user_auth.py``); in the refresh job
+      and in tests it defaults to ``warehouse``.
+    """
+
     def __init__(
         self,
         warehouse: WarehouseConnection,
         table_names: TableNames,
         read_model: LakebaseReadModel | None = None,
+        source_warehouse: WarehouseConnection | None = None,
     ):
         self._warehouse = warehouse
+        self._source_warehouse_override = source_warehouse
         self._table_names = table_names
         self._read_model = read_model
+
+    @property
+    def _source_warehouse(self) -> WarehouseConnection:
+        override = getattr(self, "_source_warehouse_override", None)
+        return override if override is not None else self._warehouse
 
     @property
     def table_names(self) -> TableNames:
@@ -413,6 +434,13 @@ class ControlPlaneRepository:
         describe = self._warehouse.describe_table
         try:
             return describe(table_name, cache=cache)
+        except TypeError:
+            return describe(table_name)
+
+    def _describe_source_table(self, table_name: str) -> pd.DataFrame:
+        describe = self._source_warehouse.describe_table
+        try:
+            return describe(table_name, cache=True)
         except TypeError:
             return describe(table_name)
 
@@ -688,9 +716,9 @@ class ControlPlaneRepository:
     ) -> tuple[list[str], pd.DataFrame, pd.DataFrame]:
         validate_identifier(table_name)
         preview_rows = max(1, min(preview_rows, 20))
-        schema = self._describe_table(table_name)
+        schema = self._describe_source_table(table_name)
         columns = [str(value) for value in schema.get("col_name", pd.Series(dtype=str)).tolist()]
-        preview = self._warehouse.query(f"SELECT * FROM {table_name} LIMIT {preview_rows}")
+        preview = self._source_warehouse.query(f"SELECT * FROM {table_name} LIMIT {preview_rows}")
         return columns, preview, schema
 
     def sample_bounded_rows(
@@ -712,7 +740,7 @@ class ControlPlaneRepository:
         hash_order_terms = ", ".join(
             f"COALESCE(CAST({quote_column(column)} AS STRING), '')" for column in selected_columns
         )
-        return self._warehouse.query(
+        return self._source_warehouse.query(
             f"""
             SELECT {projection_sql}
             FROM {table_name}
@@ -727,7 +755,7 @@ class ControlPlaneRepository:
         validate_identifier(table_name)
         column_name = validate_identifier(column_name)
         limit = max(1, min(limit, 50))
-        frame = self._warehouse.query(
+        frame = self._source_warehouse.query(
             f"""
             SELECT DISTINCT {quote_column(column_name)} AS sampled_value
             FROM {table_name}
@@ -794,7 +822,7 @@ class ControlPlaneRepository:
         label_col = validate_identifier(label_col)
         order_col = validate_identifier(labels_order_col) if labels_order_col else None
 
-        duplicate_keys = self._warehouse.query(
+        duplicate_keys = self._source_warehouse.query(
             f"""
             SELECT COUNT(*) AS duplicate_key_count
             FROM (
@@ -809,7 +837,7 @@ class ControlPlaneRepository:
             0 if duplicate_keys.empty else int(duplicate_keys.iloc[0]["duplicate_key_count"] or 0)
         )
 
-        join_presence = self._warehouse.query(
+        join_presence = self._source_warehouse.query(
             f"""
             SELECT
                 COUNT(*) AS inference_rows,
@@ -832,7 +860,7 @@ class ControlPlaneRepository:
             matched_rows = int(row.get("matched_rows", 0) or 0)
             unmatched_rows = int(row.get("unmatched_rows", 0) or 0)
 
-        label_values_frame = self._warehouse.query(
+        label_values_frame = self._source_warehouse.query(
             f"""
             SELECT DISTINCT CAST({quote_column(label_col)} AS STRING) AS label_value
             FROM {labels_table}
@@ -1369,7 +1397,7 @@ class ControlPlaneRepository:
             raise ValueError("Monitored Model ID Value requires a mapped Model ID Column.")
 
         if config.contract.model_id_col and not config.model_id_value:
-            distinct_models = self._warehouse.query(
+            distinct_models = self._source_warehouse.query(
                 f"""
                 SELECT COUNT(DISTINCT {quote_column(validate_identifier(config.contract.model_id_col))}) AS distinct_model_ids
                 FROM {config.source_table}
@@ -1388,7 +1416,7 @@ class ControlPlaneRepository:
         if not config.labels_table:
             return
 
-        source_columns = self._warehouse.get_columns(config.source_table)
+        source_columns = self._source_warehouse.get_columns(config.source_table)
         source_join_col = _resolve_source_labels_join_col(
             source_columns,
             config.contract.entity_id_col,
@@ -1399,7 +1427,7 @@ class ControlPlaneRepository:
                 "External labels require External Label Column, External Labels Join Column, and either Entity ID Column or the same join column name in the inference table."
             )
 
-        label_columns = set(self._warehouse.get_columns(config.labels_table))
+        label_columns = set(self._source_warehouse.get_columns(config.labels_table))
         required_columns = {
             config.contract.label_col,
             config.labels_join_col,
@@ -1415,7 +1443,7 @@ class ControlPlaneRepository:
         if config.labels_order_col:
             return
 
-        duplicate_keys = self._warehouse.query(
+        duplicate_keys = self._source_warehouse.query(
             f"""
             SELECT COUNT(*) AS duplicate_key_count
             FROM (
@@ -1468,7 +1496,7 @@ class ControlPlaneRepository:
             source_label_column = config.contract.label_col
             select_columns.append(config.contract.label_col)
         source_columns = (
-            self._warehouse.get_columns(config.source_table) if config.labels_table else []
+            self._source_warehouse.get_columns(config.source_table) if config.labels_table else []
         )
         source_join_col = _resolve_source_labels_join_col(
             source_columns,
@@ -1612,9 +1640,9 @@ class ControlPlaneRepository:
             ORDER BY s.{quote_column(ts_col)}
         """
         frame = (
-            self._warehouse.query_params(query, tuple(params))
+            self._source_warehouse.query_params(query, tuple(params))
             if params
-            else self._warehouse.query(query)
+            else self._source_warehouse.query(query)
         )
         if source_label_column and source_label_column not in frame.columns:
             frame[source_label_column] = pd.NA
@@ -1642,7 +1670,7 @@ class ControlPlaneRepository:
         label_expr = None
         join_sql = ""
         source_columns = (
-            self._warehouse.get_columns(config.source_table) if config.labels_table else []
+            self._source_warehouse.get_columns(config.source_table) if config.labels_table else []
         )
         source_join_col = _resolve_source_labels_join_col(
             source_columns,
@@ -1698,7 +1726,7 @@ class ControlPlaneRepository:
             prediction_expr, score_expression=score_expr
         )
         label_binary_expr = _sql_binary_indicator(label_expr)
-        frame = self._warehouse.query_params(
+        frame = self._source_warehouse.query_params(
             f"""
             WITH classified AS (
                 SELECT
@@ -1788,7 +1816,7 @@ class ControlPlaneRepository:
         label_expr = None
         join_sql = ""
         source_columns = (
-            self._warehouse.get_columns(config.source_table) if config.labels_table else []
+            self._source_warehouse.get_columns(config.source_table) if config.labels_table else []
         )
         source_join_col = _resolve_source_labels_join_col(
             source_columns,
@@ -1865,7 +1893,7 @@ class ControlPlaneRepository:
             for feature in config.contract.feature_columns
         )
         null_rate_projection = f", {null_rate_sql}" if null_rate_sql else ""
-        frame = self._warehouse.query_params(
+        frame = self._source_warehouse.query_params(
             f"""
             WITH classified AS (
                 SELECT
@@ -1936,7 +1964,7 @@ class ControlPlaneRepository:
         label_count_sql = "0 AS label_row_count"
         join_sql = ""
         if config.labels_table and config.contract.label_col:
-            source_columns = self._warehouse.get_columns(config.source_table)
+            source_columns = self._source_warehouse.get_columns(config.source_table)
             source_join_col = _resolve_source_labels_join_col(
                 source_columns,
                 config.contract.entity_id_col,
@@ -1982,7 +2010,7 @@ class ControlPlaneRepository:
             )
 
         summary = (
-            self._warehouse.query_params(
+            self._source_warehouse.query_params(
                 f"""
             SELECT
                 COUNT(*) AS total_rows,
@@ -1998,7 +2026,7 @@ class ControlPlaneRepository:
                 tuple(params),
             )
             if params
-            else self._warehouse.query(
+            else self._source_warehouse.query(
                 f"""
             SELECT
                 COUNT(*) AS total_rows,
@@ -2038,9 +2066,9 @@ class ControlPlaneRepository:
             ORDER BY day_key
         """
         daily_volume_frame = (
-            self._warehouse.query_params(daily_volume_query, tuple(params))
+            self._source_warehouse.query_params(daily_volume_query, tuple(params))
             if params
-            else self._warehouse.query(daily_volume_query)
+            else self._source_warehouse.query(daily_volume_query)
         )
         daily_volume = (
             {
@@ -2063,9 +2091,9 @@ class ControlPlaneRepository:
                 {where_sql}
             """
             null_rate_frame = (
-                self._warehouse.query_params(null_rate_query, tuple(params))
+                self._source_warehouse.query_params(null_rate_query, tuple(params))
                 if params
-                else self._warehouse.query(null_rate_query)
+                else self._source_warehouse.query(null_rate_query)
             )
             if not null_rate_frame.empty:
                 null_row = null_rate_frame.iloc[0].to_dict()
@@ -2129,9 +2157,9 @@ class ControlPlaneRepository:
             {where_sql}
         """
         frame = (
-            self._warehouse.query_params(query, tuple(params))
+            self._source_warehouse.query_params(query, tuple(params))
             if params
-            else self._warehouse.query(query)
+            else self._source_warehouse.query(query)
         )
         if frame.empty:
             return None, None
@@ -2149,14 +2177,15 @@ class ControlPlaneRepository:
         end_date: str | None = None,
     ) -> str | None:
         if config.labels_table and config.labels_order_col:
-            frame = self._warehouse.query(
+            frame = self._source_warehouse.query(
                 f"""
                 SELECT CAST(MAX({quote_column(validate_identifier(config.labels_order_col))}) AS STRING) AS watermark
                 FROM {config.labels_table}
                 """
             )
-        elif config.contract.label_col and config.contract.label_col in self._warehouse.get_columns(
-            config.source_table
+        elif (
+            config.contract.label_col
+            and config.contract.label_col in self._source_warehouse.get_columns(config.source_table)
         ):
             filters, params = self._source_filters(
                 config,
@@ -2176,9 +2205,9 @@ class ControlPlaneRepository:
                 {where_sql}
             """
             frame = (
-                self._warehouse.query_params(query, tuple(params))
+                self._source_warehouse.query_params(query, tuple(params))
                 if params
-                else self._warehouse.query(query)
+                else self._source_warehouse.query(query)
             )
             if frame.empty:
                 return None
@@ -4069,9 +4098,22 @@ def build_repository(
     lakebase_password: str | None = None,
     lakebase_sslmode: str | None = None,
     lakebase_schema: str | None = None,
+    source_warehouse_resolver: Callable[[WarehouseConnection], WarehouseConnection] | None = None,
 ) -> ControlPlaneRepository:
+    """Build a repository.
+
+    ``source_warehouse_resolver`` receives the service-principal connection
+    and returns the connection to use for source-table reads. The app passes
+    ``user_auth.resolve_source_warehouse`` so those reads run as the signed-in
+    user; the refresh job passes nothing and reads as its own identity.
+    """
+    warehouse = get_warehouse(warehouse_id=warehouse_id or settings.sql_warehouse_id)
+    source_warehouse = (
+        source_warehouse_resolver(warehouse) if source_warehouse_resolver is not None else None
+    )
     return ControlPlaneRepository(
-        warehouse=get_warehouse(warehouse_id=warehouse_id or settings.sql_warehouse_id),
+        warehouse=warehouse,
+        source_warehouse=source_warehouse,
         table_names=TableNames(
             catalog=catalog or settings.control_plane_catalog,
             schema=schema or settings.control_plane_schema,

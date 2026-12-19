@@ -83,6 +83,11 @@ class Settings:
             or _env_string("PGHOST", "").strip()
         )
     )
+    # Source-table reads run as the signed-in user (X-Forwarded-Access-Token).
+    # When that token is missing, true fails the read; false falls back to the
+    # app service principal with a warning. False by default so local
+    # development works; app.yaml and resources/app.yml set it to true.
+    require_user_auth: bool = bool(_optional_bool("REQUIRE_USER_AUTH"))
     app_port: int = _env_int("DATABRICKS_APP_PORT", 8080, min_value=1)
     incident_alert_destination_ids: str = os.getenv("INCIDENT_ALERT_DESTINATION_IDS", "")
     incident_alert_emails: str = os.getenv("INCIDENT_ALERT_EMAILS", "")

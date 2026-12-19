@@ -2779,6 +2779,7 @@ def build_dashboard_backend(
     lakebase_instance_name: str | None = None,
     lakebase_database_name: str | None = None,
     lakebase_schema: str | None = None,
+    source_warehouse_resolver=None,
 ) -> DashboardBackend:
     repository = build_repository(
         catalog=catalog,
@@ -2786,5 +2787,6 @@ def build_dashboard_backend(
         lakebase_instance_name=lakebase_instance_name,
         lakebase_database_name=lakebase_database_name,
         lakebase_schema=lakebase_schema,
+        source_warehouse_resolver=source_warehouse_resolver,
     )
     return DashboardBackend(repository=repository)

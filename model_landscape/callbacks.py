@@ -51,6 +51,7 @@ from model_landscape.services.refresh_jobs import (
     workspace_readiness_payload,
 )
 from model_landscape.services.thresholds import THRESHOLD_METRICS, get_thresholds, merged_thresholds
+from model_landscape.services.user_auth import SourceAccessError, resolve_source_warehouse
 from model_landscape.ui import charts
 from model_landscape.ui.components import (
     make_chart_card,
@@ -130,12 +131,15 @@ def _status_alert(message: str, color: str = "info") -> dbc.Alert:
     return dbc.Alert(message, color=color, className="py-2 mb-3")
 
 
-def _user_action_error_message(action: str) -> str:
+def _user_action_error_message(action: str, error: Exception | None = None) -> str:
+    if isinstance(error, SourceAccessError):
+        return f"{action} failed. {error}"
     return f"{action} failed. Check logs and try again."
 
 
 def _callback_error_message(context: str, error: Exception) -> str:
-    del error
+    if isinstance(error, SourceAccessError):
+        return f"Could not load {context}. {error}"
     return f"Could not load {context}. Check logs and try again."
 
 
@@ -1651,12 +1655,15 @@ def _resolve_monitor_config_by_key(
 
 def _make_backend(session_data: dict | None) -> DashboardBackend:
     session = _session_config(session_data)
+    # Source-table reads run as the signed-in user; control-plane reads and
+    # writes stay on the app service principal. See services/user_auth.py.
     return build_dashboard_backend(
         catalog=session["control_plane_catalog"],
         schema=session["control_plane_schema"],
         lakebase_instance_name=session["lakebase_instance_name"] or None,
         lakebase_database_name=session["lakebase_database_name"] or None,
         lakebase_schema=session["lakebase_schema"] or None,
+        source_warehouse_resolver=resolve_source_warehouse,
     )
 
 
@@ -2539,7 +2546,11 @@ def register_callbacks(app) -> None:
             )
         except Exception as error:
             logger.exception("Scan source table failed", exc_info=error)
-            return None, _status_alert(_user_action_error_message("Scan"), "danger"), html.Div()
+            return (
+                None,
+                _status_alert(_user_action_error_message("Scan", error), "danger"),
+                html.Div(),
+            )
         columns = list(discovery.columns)
         preview = pd.DataFrame(discovery.preview_rows)
         schema = pd.DataFrame(discovery.schema_rows)
@@ -3259,7 +3270,11 @@ def register_callbacks(app) -> None:
             backend.repository.mark_monitor_bootstrap_pending(config)
         except Exception as error:
             logger.exception("Save monitor failed", exc_info=error)
-            return _status_alert(_user_action_error_message("Save"), "danger"), no_update, no_update
+            return (
+                _status_alert(_user_action_error_message("Save", error), "danger"),
+                no_update,
+                no_update,
+            )
         messages: list[tuple[str, str]] = []
         try:
             trigger = trigger_refresh_job(

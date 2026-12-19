@@ -236,3 +236,18 @@ def test_refresh_schedule_defaults_to_paused_and_prod_enables_it() -> None:
     assert job["schedule"]["pause_status"] == "${var.refresh_schedule_pause_status}"
     assert bundle["variables"]["refresh_schedule_pause_status"]["default"] == "PAUSED"
     assert bundle["targets"]["prod"]["variables"]["refresh_schedule_pause_status"] == "UNPAUSED"
+
+
+def test_app_declares_user_authorization_for_source_reads() -> None:
+    app = yaml.safe_load((REPO_ROOT / "resources/app.yml").read_text())["resources"]["apps"][
+        "control_plane"
+    ]
+    template = yaml.safe_load((REPO_ROOT / "app.yaml").read_text())
+    bundle_env = {entry["name"]: entry for entry in app["config"]["env"]}
+    template_env = {entry["name"]: entry for entry in template["env"]}
+
+    # Source-table reads run as the signed-in user through the `sql` scope.
+    assert app["user_api_scopes"] == ["sql"]
+    # A deployed app must not silently fall back to the service principal.
+    assert bundle_env["REQUIRE_USER_AUTH"]["value"] == "true"
+    assert template_env["REQUIRE_USER_AUTH"]["value"] == "true"
