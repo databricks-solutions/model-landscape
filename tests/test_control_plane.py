@@ -50,6 +50,7 @@ class FakeWarehouse:
         self.duplicate_label_keys = 0
         self.alter_field_already_exists = False
         self.schema_exists = False
+        self.catalog_exists = False
         self.existing_tables: set[str] = set()
         self.table_schemas: dict[str, list[dict[str, str]]] = {}
         self.fail_create_schema = False
@@ -190,6 +191,10 @@ class FakeWarehouse:
     def query(self, sql: str, cache: bool = False) -> pd.DataFrame:
         del cache
         self.queries.append(sql)
+        if sql == "SHOW CATALOGS LIKE 'model_observability'":
+            if self.catalog_exists:
+                return pd.DataFrame([{"catalog": "model_observability"}])
+            return pd.DataFrame(columns=["catalog"])
         if sql.startswith("SHOW SCHEMAS IN model_observability LIKE '"):
             schema_name = sql.split("LIKE '", 1)[1].rsplit("'", 1)[0].replace("\\", "")
             if schema_name == "control_plane" and self.schema_exists:
@@ -3640,3 +3645,19 @@ def test_upsert_monitor_config_accepts_config_without_mlflow_lineage() -> None:
 
     assert config.mlflow == MLflowLineage()
     assert any("monitor_configs" in sql for sql, _ in warehouse.executed_params)
+
+
+@pytest.mark.parametrize("catalog_exists", [True, False])
+def test_ensure_control_plane_creates_catalog_only_when_missing(catalog_exists: bool) -> None:
+    # A full metastore rejects CREATE CATALOG IF NOT EXISTS even for an existing
+    # catalog, so the statement must only run when the catalog is missing.
+    warehouse = FakeWarehouse()
+    warehouse.catalog_exists = catalog_exists
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+
+    repository.ensure_control_plane(create_catalog=True)
+
+    created = any("CREATE CATALOG" in sql for sql in warehouse.executed)
+    assert created is not catalog_exists
