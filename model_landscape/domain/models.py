@@ -169,6 +169,9 @@ class MonitorConfig:
     status: str = "active"
 
     def __post_init__(self) -> None:
+        if self.mlflow is None:
+            # Callers without MLflow lineage may pass None; persistence expects an object.
+            object.__setattr__(self, "mlflow", MLflowLineage())
         problem_type = normalize_problem_type(self.problem_type)
         drift = (self.drift_cadence_preset or "6h").strip().lower()
         performance = (self.performance_cadence_preset or "disabled").strip().lower()
@@ -241,7 +244,7 @@ class MonitorDiscoveryResult:
     label_schema_rows: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     label_preview_rows: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     label_validation: dict[str, Any] = field(default_factory=dict)
-    mlflow_lens_artifacts: MLflowLensArtifacts = field(default_factory=MLflowLensArtifacts)
+    lens_artifacts: MLflowLensArtifacts = field(default_factory=MLflowLensArtifacts)
     confidence: str = "high"
     requires_review: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)

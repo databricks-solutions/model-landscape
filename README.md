@@ -11,20 +11,25 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org)
 
 Databricks-native model observability: catch drift before it costs you. This
-repository ships two separate tools, and each one installs and runs on its own:
+repository ships one Python package, `model-landscape`, with two parts:
 
 - **Model Landscape** (`model_landscape`) is a Databricks App that monitors
   Unity Catalog inference tables for drift, performance degradation,
   data-quality regressions, and incidents. Data never leaves the workspace.
-- **mlflow-lens** (`mlflow_lens`) is a small SDK that enriches MLflow training
-  runs with interactive Plotly panels (classification, regression, model
-  selection), training-time drift, structured summaries, and workspace
-  context.
+- **Lens** (`model_landscape.lens`) is a small training-time SDK that works
+  with MLflow: it enriches training runs with interactive Plotly panels
+  (classification, regression, model selection), training-time drift,
+  structured summaries, and workspace context.
 
-The app does not need the SDK. If you give a monitor an MLflow experiment or
-registered model during setup, the app reads the matching run's `lens.*` tags
-and lists which mlflow-lens artifacts that run has. It does not render SDK
-panels.
+`pip install model-landscape` installs only what Lens needs; the app's
+dependencies live in the `[app]` extra. The app does not need Lens. If you give
+a monitor an MLflow experiment or registered model during setup, the app reads
+the matching run's `lens.*` tags and lists which Lens artifacts that run has.
+It does not render Lens panels.
+
+> Lens was previously published as the separate `mlflow-lens` package
+> (`mlflow_lens`, 0.2.0). That package is deprecated; see the
+> [changelog](docs/changelog.md#030--unreleased) for the migration.
 
 ## Choose your path
 
@@ -41,7 +46,7 @@ the [changelog](docs/changelog.md).
 
 ## App quickstart
 
-`databricks bundle deploy` builds the wheels itself, so there is no manual
+`databricks bundle deploy` builds the wheel itself, so there is no manual
 `uv build` step. Use Databricks CLI 1.28.0 or newer.
 
 ```bash
@@ -71,12 +76,14 @@ Full first-time setup: [Get started](docs/getting_started.md).
 ## SDK quickstart
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev"
 ```
+
+A 0.3.0 release wheel follows; until then, install from the `dev` branch.
 
 ```python
 import mlflow
-from mlflow_lens.classifier import confusion_matrix, roc_auc
+from model_landscape.lens.classifier import confusion_matrix, roc_auc
 
 with mlflow.start_run():
     roc_auc(model, X_test, y_test, log=True)
@@ -92,7 +99,7 @@ the run.
 </p>
 
 See the [panel gallery](docs/gallery.md) for all 13 panels and the
-[mlflow-lens README](mlflow-lens/README.md) for install options and supported
+[Lens SDK guide](docs/lens.md) for install options and supported
 frameworks.
 
 ## What's included
@@ -102,14 +109,14 @@ frameworks.
 | Model Landscape app | Dash app on Databricks Apps for monitor onboarding, drift, per-bin performance, data quality, and incidents across a fleet of models. See [architecture](docs/architecture.md) |
 | Refresh job | Scheduled or on-demand job that computes daily profiles, drift, and performance from inference tables into the control-plane schema. Serverless by default, classic Spark optional. See [deploy](docs/deploy.md) |
 | Control plane | Delta tables in one Unity Catalog schema, with an optional Lakebase read model for fast UI reads |
-| mlflow-lens SDK | Panel quick functions, training-run drift, run summaries, and workspace context tags. See [concepts](docs/concepts.md) |
+| Lens SDK (`model_landscape.lens`) | Panel quick functions, training-run drift, run summaries, and workspace context tags. See [concepts](docs/concepts.md) |
 | Tutorial | Two notebooks: train and ship a model, then observe drift and recover. See [tutorial](tutorial/README.md) |
 | Intro deck | [`docs/intro-deck.html`](docs/intro-deck.html), a self-contained slide deck. Download it and open it in a browser |
 
 ## Local development
 
 ```bash
-uv sync --all-packages --extra dev        # install workspace + dev deps
+uv sync --extra dev                       # install package + dev deps
 uv run model-landscape-init-hooks         # one-time: wire .githooks/pre-commit
 scripts/check.sh                          # lint, format, tests, docs checks
 uv run python -m model_landscape.app      # run app locally

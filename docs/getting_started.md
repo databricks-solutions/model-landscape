@@ -71,7 +71,7 @@ databricks bundle run tutorial_mlops -t warehouse_only --profile <profile>
 This runs two notebooks back-to-back:
 
 1. **`01_train_and_ship`** — generates 100k synthetic fraud transactions,
-   trains three candidate models, attaches mlflow-lens panels (ROC,
+   trains three candidate models, attaches Lens panels (ROC,
    confusion matrix, PR curve, classification report, feature importances,
    learning curve) to the best, registers it in Unity Catalog as Champion.
 2. **`02_observe_and_recover`** — scores Champion, fast-forwards 60 days of
@@ -95,29 +95,25 @@ pre-existing Databricks App (constrained workspaces), see
 ## Just the SDK
 
 You want to enrich your existing MLflow runs without standing up the app.
-Until the `mlflow-lens-v0.2.0` release is published, install the SDK from
-this repo's `mlflow-lens/` subdirectory:
+Lens ships in the `model-landscape` package, and a plain install (no extras)
+pulls in only what Lens needs. No 0.3.0 release wheel is published yet; a
+release wheel follows. Until then, install from the `dev` branch:
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev"
 ```
 
 For Databricks Serverless v5+ or DBR ML, use `--no-deps` so pip does not
 downgrade the runtime-provided MLflow, NumPy, pandas, Plotly, or scikit-learn:
 
 ```bash
-pip install --no-deps "git+https://github.com/databricks-solutions/model-landscape.git@dev#subdirectory=mlflow-lens"
+pip install --no-deps "git+https://github.com/databricks-solutions/model-landscape.git@dev"
 ```
 
-When a GitHub Release is cut, install the matching SDK wheel from the
-`mlflow-lens-vX.Y.Z` release tag:
-
-```bash
-pip install "https://github.com/databricks-solutions/model-landscape/releases/download/mlflow-lens-v0.2.0/mlflow_lens-0.2.0-py3-none-any.whl"
-```
-
-SDK release tags remain prefixed as `mlflow-lens-vX.Y.Z`; the app package and
-docs use the Model Landscape product name.
+The app's own dependencies are in the `[app]` extra
+(`"model-landscape[app] @ git+https://github.com/databricks-solutions/model-landscape.git@dev"`);
+the SDK does not need them. See the [Lens SDK guide](lens.md#install) for every
+extra. The earlier standalone `mlflow-lens` 0.2.0 package is deprecated.
 
 ### Supported MLflow and runtime environments
 
@@ -160,13 +156,13 @@ from sklearn.datasets import load_breast_cancer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
 
-from mlflow_lens.classifier import roc_auc, confusion_matrix
+from model_landscape.lens.classifier import roc_auc, confusion_matrix
 
 X, y = load_breast_cancer(return_X_y=True)
 X_tr, X_te, y_tr, y_te = train_test_split(X, y, random_state=0)
 model = LogisticRegression(max_iter=500).fit(X_tr, y_tr)
 
-mlflow.set_experiment("/Users/me@databricks.com/mlflow-lens-demo")
+mlflow.set_experiment("/Users/me@databricks.com/lens-demo")
 with mlflow.start_run():
     roc_auc(model, X_te, y_te, log=True)
     confusion_matrix(model, X_te, y_te, log=True)

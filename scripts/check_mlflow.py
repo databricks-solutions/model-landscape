@@ -16,7 +16,8 @@ LEGS = {
     "mlflow2": ("mlflow-skinny>=2.20,<3", "databricks-sql-connector>=3.7.5,<4"),
     "mlflow3": ("mlflow-skinny>=3,<4", "databricks-sql-connector[pyarrow]>=4,<5"),
 }
-ROOT_TESTS = [
+LENS_TESTS = ["tests/lens"]
+APP_TESTS = [
     "tests/test_mlflow_artifacts.py",
     "tests/test_mlflow_discovery.py",
     "tests/test_mlflow_roundtrip.py",
@@ -27,10 +28,7 @@ def worker() -> int:
     for package in ("mlflow-skinny", "databricks-sql-connector", "pandas", "plotly"):
         print(f"{package}=={importlib.metadata.version(package)}", flush=True)
     results = []
-    for args in (
-        ["-c", "mlflow-lens/pyproject.toml", "mlflow-lens/tests"],
-        ROOT_TESTS,
-    ):
+    for args in (LENS_TESTS, APP_TESTS):
         results.append(
             subprocess.run(
                 [sys.executable, "-m", "pytest", *args, "-q", "-rs", "--tb=short"],
@@ -65,9 +63,7 @@ def main() -> int:
             "--refresh-package",
             "databricks-sql-connector",
             "--with-editable",
-            str(ROOT),
-            "--with-editable",
-            f"{ROOT / 'mlflow-lens'}[dev]",
+            f"{ROOT}[dev]",
             # SDK cache/export tests need Arrow with either connector major.
             "--with",
             "pyarrow>=14",

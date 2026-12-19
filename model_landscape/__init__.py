@@ -1,12 +1,7 @@
-"""Model Landscape."""
+"""Model Landscape: the Databricks App plus the Lens training-time SDK."""
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError, version
-
-try:
-    __version__ = version("model-landscape")
-except PackageNotFoundError:
-    __version__ = "0.2.0"
+from model_landscape._version import __version__
 
 __all__ = ["__version__"]

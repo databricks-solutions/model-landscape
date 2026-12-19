@@ -19,7 +19,8 @@ from _resources.data_generator import (
     generate_maintenance_inference,
     generate_maintenance_labels,
 )
-from mlflow_lens.analytics.drift import compute_psi
+
+from model_landscape.analytics.drift import compute_psi
 
 # ---------------------------------------------------------------------------
 # Reproducibility + train/serving consistency

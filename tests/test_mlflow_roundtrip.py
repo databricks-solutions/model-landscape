@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 
 import mlflow
-from mlflow_lens import summary
-from mlflow_lens.panels import log_panel
 
+from model_landscape.lens import summary
+from model_landscape.lens.panels import log_panel
 from model_landscape.services.mlflow_artifacts import parse_lens_panel, parse_lens_summary
 from model_landscape.services.mlflow_discovery import MLflowDiscoveryService
 

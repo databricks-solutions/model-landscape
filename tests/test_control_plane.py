@@ -11,7 +11,12 @@ import pandas as pd
 import pytest
 
 from model_landscape.config import settings
-from model_landscape.domain.models import MLflowLineage, MonitorConfig, RefreshResult
+from model_landscape.domain.models import (
+    InferenceContract,
+    MLflowLineage,
+    MonitorConfig,
+    RefreshResult,
+)
 from model_landscape.services import refresh_runner as refresh_runner_module
 from model_landscape.services.control_plane import (
     ControlPlaneRepository,
@@ -3611,3 +3616,27 @@ def test_ensure_unacknowledged_incidents_view_scopes_acks_to_episode() -> None:
     assert "model_observability.control_plane.incident_actions" in views[0]
     assert "a.episode_window_end = COALESCE(e.episode_window_end, o.window_end)" in views[0]
     assert "a.action IS NULL OR a.action = 'unacknowledge'" in views[0]
+
+
+def test_upsert_monitor_config_accepts_config_without_mlflow_lineage() -> None:
+    warehouse = FakeWarehouse()
+    repository = ControlPlaneRepository(
+        warehouse=warehouse, table_names=TableNames("model_observability", "control_plane")
+    )
+    config = MonitorConfig(
+        model_key="rul_predictor_v1",
+        display_name="RUL predictor",
+        source_table="catalog.schema.maintenance_inference",
+        contract=InferenceContract(
+            timestamp_col="event_ts",
+            prediction_col="prediction",
+            feature_columns=("vibration_mm_s",),
+        ),
+        problem_type="regression",
+        mlflow=None,  # type: ignore[arg-type]
+    )
+
+    repository.upsert_monitor_config(config)
+
+    assert config.mlflow == MLflowLineage()
+    assert any("monitor_configs" in sql for sql, _ in warehouse.executed_params)

@@ -1,30 +1,31 @@
 # Product architecture and package boundaries
 
-This repository ships two separate packages. Model Landscape is the app;
-mlflow-lens is an optional training-time SDK. Neither package imports the other
-at runtime.
+This repository ships one Python package, `model-landscape`, with two parts.
+Model Landscape is the app; Lens (`model_landscape.lens`) is an optional
+training-time SDK. The app never imports Lens at runtime, and Lens never
+imports the app or its dependencies, so `pip install model-landscape` (no
+extras) is enough for Lens and the `[app]` extra adds the app's dependencies.
+`tests/lens/test_import_isolation.py` enforces the Lens side.
 
-| Package | Role | Runs where |
-| --- | --- | --- |
-| `mlflow-lens` | Training-time SDK for MLflow run context, summaries, SHAP/feature-importance panels, confusion/ROC/PR panels, and training-time drift artifacts. | Notebooks, training jobs, and MLflow experiments. |
-| `model_landscape` | Databricks App and control plane for production monitoring, refresh workflows, incidents, drift, performance, data quality, and Lakebase/warehouse reads. | Databricks Apps, Databricks Workflows, and SQL warehouses. |
+| Part | Role | Runs where | Install |
+| --- | --- | --- | --- |
+| `model_landscape.lens` | Training-time SDK for MLflow run context, summaries, SHAP/feature-importance panels, confusion/ROC/PR panels, and training-time drift artifacts. | Notebooks, training jobs, and MLflow experiments. | `model-landscape` (add `[spark]` / `[shap]` as needed) |
+| `model_landscape` (app) | Databricks App and control plane for production monitoring, refresh workflows, incidents, drift, performance, data quality, and Lakebase/warehouse reads. | Databricks Apps, Databricks Workflows, and SQL warehouses. | `model-landscape[app]` |
 
-The packages are intentionally not aliases of each other. There is no
-`model_lens` compatibility import and no legacy `model-lens` app entrypoint.
+There is no `mlflow_lens` or `model_lens` compatibility import and no legacy
+`model-lens` app entrypoint. The standalone `mlflow-lens` 0.2.0 package is
+deprecated.
 Old Model Lens development continues here as Model Landscape. Model Lens is
 historical provenance, not a parallel maintained product.
 
 ## Shared concepts
 
-- **Drift math:** both packages ship the same PSI / Jensen-Shannon / KL
-  engine. `model_landscape/analytics/drift.py` and
-  `mlflow-lens/src/mlflow_lens/analytics/drift.py` are kept byte-identical so
-  the app does not depend on the SDK at runtime; `tests/test_drift_parity.py`
-  fails if they diverge.
+- **Drift math:** the app and Lens share one PSI / Jensen-Shannon / KL engine,
+  `model_landscape/analytics/drift.py`, which needs only NumPy and pandas.
 - **MLflow lineage:** the app stores linked experiment/run/model-version
   lineage in monitor configs so production incidents can be interpreted next
   to training context.
-- **Tutorial flow:** `mlflow-lens` enriches training runs; Model Landscape
+- **Tutorial flow:** Lens enriches training runs; Model Landscape
   monitors the inference table produced by those models.
 - **Production monitoring contract:** the app still requires an inference
   table with timestamps, predictions, feature columns, and optional labels.
@@ -32,12 +33,14 @@ historical provenance, not a parallel maintained product.
 
 ## SDK artifact contract consumed by the app
 
-The app discovers SDK artifacts through MLflow run tags. It does not need to
+The app discovers SDK artifacts through MLflow run tags. This contract is
+unchanged from `mlflow-lens` 0.2.0, so runs logged by that package keep
+working. It does not need to
 list the artifact tree during onboarding.
 
 | Contract item | Path or tag | Meaning |
 | --- | --- | --- |
-| SDK version tag | `lens.version` | Version that wrote the SDK artifacts. |
+| SDK version tag | `lens.version` | Package version that wrote the SDK artifacts (`model-landscape` 0.3.0+, or `mlflow-lens` 0.2.0 for older runs). |
 | Summary tag | `lens.has_summary=true` | Run contains `lens/summary.json`. |
 | Drift tag | `lens.has_drift=true` | Run contains `lens/drift.json`. |
 | Panel tag | `lens.panel.<panel_type>=true` | Run contains `lens/panels/<panel_type>.json`. |
@@ -46,7 +49,7 @@ list the artifact tree during onboarding.
 | Drift snapshot artifact | `lens/drift_snapshot.json` | Lightweight drift snapshot used by SDK workflows. |
 | Panel artifact | `lens/panels/<panel_type>.json` | Raw panel payload. The app lists which panels exist; it does not render them. |
 
-Supported panel types currently mirror `mlflow_lens.panels.PANEL_TYPES`:
+Supported panel types currently mirror `model_landscape.lens.panels.PANEL_TYPES`:
 
 ```text
 confusion_matrix, roc_curve, feature_importance, learning_curve,

@@ -49,7 +49,7 @@ def test_worker_runs_both_suites_after_failure(monkeypatch):
 
     monkeypatch.setattr(module.subprocess, "run", run)
     assert module.worker() == 1
-    assert "mlflow-lens/tests" in calls[0]
+    assert "tests/lens" in calls[0]
     assert "tests/test_mlflow_roundtrip.py" in calls[1]
 
 

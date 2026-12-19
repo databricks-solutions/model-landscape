@@ -278,7 +278,7 @@ def test_discovery_uses_mlflow_and_labels_to_fill_scope_and_lineage() -> None:
     assert result.config.mlflow.experiment_id == "exp-1"
     assert result.config.mlflow.run_id == "run-1"
     assert result.config.mlflow.registered_model_name == "fraud_model_demo"
-    assert result.mlflow_lens_artifacts.artifact_types == ("summary", "drift", "feature_importance")
+    assert result.lens_artifacts.artifact_types == ("summary", "drift", "feature_importance")
     assert result.requires_review is False
 
 

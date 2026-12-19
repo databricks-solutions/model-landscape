@@ -1,11 +1,12 @@
 # Databricks notebook source
 # ruff: noqa: E402, F821  # Databricks notebook: cell-split imports + injected `dbutils`
 # MAGIC %md
-# MAGIC # Run the root and SDK pytest suites on Databricks (serverless)
+# MAGIC # Run the pytest suite on Databricks (serverless)
 # MAGIC
 # MAGIC Thin runner invoked by the `model-landscape-tests` job (`resources/tests_job.yml`). The test modules
-# MAGIC live as `.py` files under `tests/`; this notebook copies the repo to local disk, installs the package
-# MAGIC (+ mlflow-lens sub-package with dev extras) + pytest, then runs both suites.
+# MAGIC live as `.py` files under `tests/` (app tests plus the Lens SDK tests in `tests/lens/`); this
+# MAGIC notebook copies the repo to local disk, installs the package with its app/shap extras and the test
+# MAGIC dependencies, then runs the suite.
 # MAGIC `repo_root` is `${workspace.file_path}`.
 # MAGIC
 # MAGIC **Why copy to local disk?** The Databricks workspace filesystem intercepts files carrying the
@@ -44,8 +45,9 @@ shutil.copytree(
 )
 print("Copied repo to:", local_root)
 
-# Install the package + the mlflow-lens workspace sub-package and SDK test deps
-# from the local-disk copy, plus test deps.
+# Install the package with the app and shap extras from the local-disk copy,
+# plus the test-only part of [dev]. Not [dev] itself: its spark extra would
+# replace serverless's own PySpark client with the PyPI wheel.
 subprocess.check_call(
     [
         sys.executable,
@@ -53,9 +55,10 @@ subprocess.check_call(
         "pip",
         "install",
         "-q",
-        local_root,
-        f"{local_root}/mlflow-lens[dev]",
+        f"{local_root}[app,shap]",
         "pytest>=8.3,<10.0",
+        "xgboost>=2.0,<4.0",
+        "lightgbm>=4.0,<5.0",
     ]
 )
 
@@ -72,30 +75,8 @@ print("Running pytest from:", os.getcwd())
 
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-    # Keep root tests in the notebook process for its active serverless Spark session.
-    root_code = pytest.main(["tests", "-v", "--tb=short", "-p", "no:cacheprovider"])
-    # Isolate SDK imports/conftest and use its own pytest configuration.
-    completed = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pytest",
-            "-c",
-            "mlflow-lens/pyproject.toml",
-            "mlflow-lens/tests",
-            "-v",
-            "--tb=short",
-            "-p",
-            "no:cacheprovider",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    print("=== mlflow-lens/tests ===")
-    print(completed.stdout)
-    print(completed.stderr)
-    retcode = int(root_code) or completed.returncode
+    # Keep tests in the notebook process for its active serverless Spark session.
+    retcode = int(pytest.main(["tests", "-v", "--tb=short", "-p", "no:cacheprovider"]))
 output = buf.getvalue()
 print(output)
 
@@ -112,7 +93,7 @@ for marker in ("= FAILURES =", "= ERRORS ="):
             end = len(output)
         detail = output[start:end][:3500]
         break
-# Include summary lines from both suites
+# Include the pytest summary lines
 summary_lines = []
 for line in output.splitlines():
     if " passed" in line or " failed" in line or " error" in line:

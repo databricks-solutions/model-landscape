@@ -51,6 +51,7 @@ from model_landscape.services.refresh_jobs import (
     workspace_readiness_payload,
 )
 from model_landscape.services.thresholds import THRESHOLD_METRICS, get_thresholds, merged_thresholds
+from model_landscape.services.user_auth import SourceAccessError, resolve_source_warehouse
 from model_landscape.ui import charts
 from model_landscape.ui.components import (
     make_chart_card,
@@ -130,12 +131,15 @@ def _status_alert(message: str, color: str = "info") -> dbc.Alert:
     return dbc.Alert(message, color=color, className="py-2 mb-3")
 
 
-def _user_action_error_message(action: str) -> str:
+def _user_action_error_message(action: str, error: Exception | None = None) -> str:
+    if isinstance(error, SourceAccessError):
+        return f"{action} failed. {error}"
     return f"{action} failed. Check logs and try again."
 
 
 def _callback_error_message(context: str, error: Exception) -> str:
-    del error
+    if isinstance(error, SourceAccessError):
+        return f"Could not load {context}. {error}"
     return f"Could not load {context}. Check logs and try again."
 
 
@@ -494,6 +498,29 @@ def _comparison_history_message(window_count: int, granularity: str = "daily") -
     return (
         f"Only one {granularity} comparison window is available. "
         "Run more refreshes to make granularity trends meaningful."
+    )
+
+
+# Mirrors services.spark_refresh.CATEGORICAL_TOP_N, which is not imported here
+# because that module pulls in pyspark at import time.
+CATEGORICAL_DRIFT_TOP_N = 100
+
+
+def _categorical_drift_note(config) -> str | None:
+    contract = getattr(config, "contract", None)
+    categorical = tuple(getattr(contract, "categorical_columns", None) or ())
+    if not categorical:
+        return None
+    feature_columns = getattr(contract, "feature_columns", None)
+    if feature_columns:
+        categorical = tuple(column for column in categorical if column in feature_columns)
+        if not categorical:
+            return None
+    return (
+        f"Categorical features ({', '.join(categorical)}) are included in these drift metrics. "
+        "Their PSI, KL, and JS divergence are computed from daily category frequencies, "
+        f"using the top {CATEGORICAL_DRIFT_TOP_N} categories per day with any remainder pooled "
+        "into an other bucket."
     )
 
 
@@ -1628,12 +1655,15 @@ def _resolve_monitor_config_by_key(
 
 def _make_backend(session_data: dict | None) -> DashboardBackend:
     session = _session_config(session_data)
+    # Source-table reads run as the signed-in user; control-plane reads and
+    # writes stay on the app service principal. See services/user_auth.py.
     return build_dashboard_backend(
         catalog=session["control_plane_catalog"],
         schema=session["control_plane_schema"],
         lakebase_instance_name=session["lakebase_instance_name"] or None,
         lakebase_database_name=session["lakebase_database_name"] or None,
         lakebase_schema=session["lakebase_schema"] or None,
+        source_warehouse_resolver=resolve_source_warehouse,
     )
 
 
@@ -1770,7 +1800,7 @@ def _review_summary(
     lakebase_database_name: str | None,
     mlflow_experiment_name: str | None,
     mlflow_registered_model_name: str | None,
-    mlflow_lens_artifacts: dict | None = None,
+    lens_artifacts: dict | None = None,
 ) -> html.Div:
     label_source = (
         str(labels_table or "").strip()
@@ -1797,7 +1827,7 @@ def _review_summary(
         and str(baseline_end or "").strip()
         else build_default_baseline(int(baseline_days or 7))
     )
-    mlflow_lens_text = _format_mlflow_lens_artifacts(mlflow_lens_artifacts)
+    lens_text = _format_lens_artifacts(lens_artifacts)
     rows = [
         (
             "Control Plane",
@@ -1833,7 +1863,7 @@ def _review_summary(
             or (mlflow_experiment_name or "").strip()
             or "Not linked",
         ),
-        ("mlflow-lens artifacts", mlflow_lens_text) if mlflow_lens_text else None,
+        ("Lens artifacts", lens_text) if lens_text else None,
         (
             "Lakebase Session",
             f"{(lakebase_instance_name or '').strip()} / {(lakebase_database_name or '').strip()}"
@@ -1846,7 +1876,7 @@ def _review_summary(
     return _render_frame(frame, empty_message="")
 
 
-def _format_mlflow_lens_artifacts(artifacts: dict | None) -> str:
+def _format_lens_artifacts(artifacts: dict | None) -> str:
     if not isinstance(artifacts, dict):
         return ""
     types = [
@@ -1879,7 +1909,7 @@ def _training_context_block(config: MonitorConfig) -> object:
         [
             _render_frame(pd.DataFrame(rows), "No MLflow lineage linked."),
             dbc.Alert(
-                "Model Landscape discovers mlflow-lens artifacts from linked run tags during onboarding: lens.has_summary, lens.has_drift, and lens.panel.<type>. Production monitoring does not require those artifacts.",
+                "Model Landscape discovers Lens artifacts from linked run tags during onboarding: lens.has_summary, lens.has_drift, and lens.panel.<type>. Production monitoring does not require those artifacts.",
                 color="secondary",
                 className="py-2 mt-3 mb-0",
             ),
@@ -2248,9 +2278,7 @@ def register_callbacks(app) -> None:
                 lakebase_database_name=lakebase_database_name,
                 mlflow_experiment_name=mlflow_experiment_name,
                 mlflow_registered_model_name=mlflow_registered_model_name,
-                mlflow_lens_artifacts=((scan_data or {}).get("discovery") or {}).get(
-                    "mlflow_lens_artifacts"
-                )
+                lens_artifacts=((scan_data or {}).get("discovery") or {}).get("lens_artifacts")
                 if isinstance(scan_data, dict)
                 else None,
             )
@@ -2518,7 +2546,11 @@ def register_callbacks(app) -> None:
             )
         except Exception as error:
             logger.exception("Scan source table failed", exc_info=error)
-            return None, _status_alert(_user_action_error_message("Scan"), "danger"), html.Div()
+            return (
+                None,
+                _status_alert(_user_action_error_message("Scan", error), "danger"),
+                html.Div(),
+            )
         columns = list(discovery.columns)
         preview = pd.DataFrame(discovery.preview_rows)
         schema = pd.DataFrame(discovery.schema_rows)
@@ -2581,9 +2613,9 @@ def register_callbacks(app) -> None:
                 },
             },
         }
-        lens_artifacts = discovery.mlflow_lens_artifacts
+        lens_artifacts = discovery.lens_artifacts
         if lens_artifacts.available:
-            store["discovery"]["mlflow_lens_artifacts"] = {
+            store["discovery"]["lens_artifacts"] = {
                 "run_id": lens_artifacts.run_id or "",
                 "lens_version": lens_artifacts.lens_version or "",
                 "has_summary": lens_artifacts.has_summary,
@@ -2637,10 +2669,8 @@ def register_callbacks(app) -> None:
                 )
             )
         if lens_artifacts.available:
-            artifact_text = _format_mlflow_lens_artifacts(
-                store["discovery"].get("mlflow_lens_artifacts")
-            )
-            status_items.append((f"Detected mlflow-lens artifacts: {artifact_text}.", "info"))
+            artifact_text = _format_lens_artifacts(store["discovery"].get("lens_artifacts"))
+            status_items.append((f"Detected Lens artifacts: {artifact_text}.", "info"))
         status_items.extend((warning, "warning") for warning in discovery.warnings[:4])
         status = _status_block(status_items)
         preview_div = html.Div(
@@ -3240,7 +3270,11 @@ def register_callbacks(app) -> None:
             backend.repository.mark_monitor_bootstrap_pending(config)
         except Exception as error:
             logger.exception("Save monitor failed", exc_info=error)
-            return _status_alert(_user_action_error_message("Save"), "danger"), no_update, no_update
+            return (
+                _status_alert(_user_action_error_message("Save", error), "danger"),
+                no_update,
+                no_update,
+            )
         messages: list[tuple[str, str]] = []
         try:
             trigger = trigger_refresh_job(
@@ -3783,13 +3817,9 @@ def register_callbacks(app) -> None:
                     "secondary",
                 )
             )
-            if config and config.contract.categorical_columns:
-                notes.append(
-                    _status_alert(
-                        "Categorical features are stored in the monitor contract, but the current drift engine renders only numeric feature drift on this page.",
-                        "secondary",
-                    )
-                )
+            categorical_note = _categorical_drift_note(config)
+            if categorical_note:
+                notes.append(_status_alert(categorical_note, "secondary"))
             timeline_features = (
                 ranked_features["feature"].tolist() if "feature" in ranked_features.columns else []
             )

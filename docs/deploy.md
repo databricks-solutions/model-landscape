@@ -43,6 +43,10 @@ Use Databricks CLI **1.28.0 or newer**. The bundle uses inline app configuration
 
 - the SQL warehouse and refresh job bindings grant the app `CAN_USE` and
   `CAN_MANAGE_RUN`, respectively, and supply their IDs through `valueFrom`
+- `user_api_scopes: [sql]` turns on Databricks Apps user authorization, so the
+  app reads source tables as the signed-in user (see
+  [Who reads what](#who-reads-what)); `REQUIRE_USER_AUTH=true` makes a missing
+  user token an error rather than a silent fallback to the app service principal
 - catalog and schema come from bundle variables; the default app configuration
   omits unused optional settings because empty inline values fail deployment validation
 - the CLI resolves those references and writes the deployed `app.yaml`; the checked-in
@@ -69,14 +73,50 @@ If no shared refresh workflow exists in the workspace yet, onboarding can still 
 
 ## Permission matrix
 
+### Who reads what
+
+The app uses two identities:
+
+| Read or write | Identity |
+| --- | --- |
+| Onboarding scans and previews of source and labels tables, column discovery, distinct-value sampling, labels join profiling, source validation on save, and raw source-row fallbacks on dashboard pages | Signed-in user, through the `X-Forwarded-Access-Token` header (Databricks Apps user authorization, `sql` scope) |
+| Control-plane reads and writes: monitor configs, runtime state, metrics, incidents, refresh runs; Setup DDL; Lakebase projections | App service principal |
+| Scheduled and on-demand refresh runs | The refresh job's run-as identity |
+| MLflow experiment and registered-model lookups during onboarding | App service principal (not yet on behalf of the user) |
+
+If no user token arrives (local development, or user authorization is off),
+`REQUIRE_USER_AUTH` decides:
+
+- `true` (set in `app.yaml` and `resources/app.yml`): source reads fail with a
+  message asking the app owner to enable user authorization. Control-plane
+  pages keep working.
+- `false` (the code default, for local development): source reads fall back to
+  the app service principal and the app logs a warning. Only use this when
+  every app user may see every table the service principal can read.
+
+The refresh job still reads source tables with its own identity, and every app
+user can see the metrics it publishes (drift, quality, performance, incidents).
+Per-user Unity Catalog permissions protect raw rows and previews, not those
+aggregates.
+
+User authorization is in Public Preview. A workspace admin can restrict which
+scopes apps may request; if `sql` is not allowed, either allow it or set
+`REQUIRE_USER_AUTH=false` and grant the app service principal source access.
+
+### Grants
+
 Treat permissions as identity-specific:
 
 - Deployer or platform operator:
   deploy apps and workflows, select the SQL warehouse, and provision or approve the control-plane namespace.
 - Deployer or platform operator, when adding app resources manually in the Databricks Apps UI:
   `Can manage` on the app and `Can manage` on the resource being attached, such as the SQL warehouse.
+- Each signed-in app user who onboards monitors or opens raw-row views:
+  `CAN USE` on the app; `CAN USE` on the SQL warehouse; `USE CATALOG` and `USE SCHEMA` on each source and labels table's catalog and schema; `SELECT` on each source and labels table. A user without `SELECT` sees a permission error, not the service principal's data.
+- App (user authorization):
+  the `sql` user API scope (`user_api_scopes` in `resources/app.yml`, or Settings > User authorization in the Apps UI). The scope only limits what the forwarded token can do; the grants above still apply.
 - App service principal:
-  `CAN_USE` on the SQL warehouse; source data `USE CATALOG`, `USE SCHEMA`, `SELECT`; control plane `USE CATALOG`, `USE SCHEMA`, `SELECT`, `MODIFY`.
+  `CAN_USE` on the SQL warehouse; control plane `USE CATALOG`, `USE SCHEMA`, `SELECT`, `MODIFY`. Source data `USE CATALOG`, `USE SCHEMA`, `SELECT` only if `REQUIRE_USER_AUTH=false`.
 - App service principal, if you want full in-app job management:
   `CAN MANAGE` on the shared refresh workflow. This covers shared wake-interval edits from `Monitor Settings -> Admin` and also satisfies the weaker `Run now` permission requirement.
 - App service principal, if you want onboarding to accelerate the first run with `Run now`:
@@ -85,13 +125,14 @@ Treat permissions as identity-specific:
   `CREATE TABLE` in the control-plane schema; `CREATE SCHEMA` if the schema may not exist yet; `CREATE CATALOG` only if you intend to use the `Create catalog if missing` toggle.
   If the schema and tables already exist, Setup now reuses them and does not require those create privileges just to pass the control-plane step.
 - Refresh workflow identity:
-  the same warehouse, source-data, and control-plane permissions as the app, because the workflow reads source data and writes monitoring results.
+  `CAN_USE` on the SQL warehouse; source data `USE CATALOG`, `USE SCHEMA`, `SELECT`; control plane `USE CATALOG`, `USE SCHEMA`, `SELECT`, `MODIFY`. The workflow reads source data and writes monitoring results.
 - Optional MLflow-assisted onboarding:
   read access to the target experiment and/or registered model metadata.
 - Optional incident alerts (only when `INCIDENT_ALERT_DESTINATION_IDS` or `INCIDENT_ALERT_EMAILS` is set):
   `CREATE TABLE` in the control-plane schema (Setup creates the `unacknowledged_incidents` view), permission to create Databricks SQL alerts, and access to the configured notification destinations. The alert runs as the identity that ran Setup, so that identity also needs `SELECT` on the control plane and `CAN_USE` on the warehouse.
 - Optional Lakebase app reads or workflow sync:
   permission to resolve the Lakebase instance and connect to the target database; workflow sync also needs write access to the target Lakebase schema.
+  The bundle does not declare Lakebase as an app resource because Lakebase is optional (`lakebase_instance_name` defaults to empty); grant this out of band.
 
 ## Variables you must supply
 
@@ -170,7 +211,6 @@ Warehouse-only:
 cd <repo-root>
 python3 -m pytest
 python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
-python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist ./mlflow-lens
 
 databricks bundle validate \
   -t warehouse_only \
@@ -193,7 +233,6 @@ Lakebase-enabled:
 
 ```bash
 python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
-python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist ./mlflow-lens
 
 databricks bundle validate \
   -t dev \
@@ -210,7 +249,14 @@ Expected result:
 
 - tests pass
 - bundle validation succeeds
-- the wheel build succeeds and `dist/` holds exactly one `model_landscape-*.whl` and one `mlflow_lens-*.whl` (the build clears stale wheels first)
+- the wheel build succeeds and `dist/` holds exactly one `model_landscape-*.whl` (the build clears stale wheels first)
+
+The wheel's core dependencies cover only the Lens SDK. Bundle resources that
+run app code install the `[app]` extra: serverless environments list
+`model_landscape-*.whl[app]`, and the classic refresh cluster, whose `whl`
+library cannot request extras, lists the `[app]` requirements as `pypi`
+libraries next to the wheel. The app itself installs from the root
+`requirements.txt`, which is exported from `uv.lock` with `--extra app`.
 
 If local bundle validation fails with a repo-local `.databricks/bundle` permission error, fix or remove that local bundle directory and rerun. That is a workstation ownership issue, not a Model Landscape bundle contract issue.
 
@@ -324,8 +370,8 @@ databricks apps get model-landscape -o json
 Then grant the app identity all of the following:
 
 - `CAN_USE` on the SQL warehouse used by Model Landscape
-- read access to the source data catalog/schema/tables
 - read/write access to the control-plane catalog/schema/tables
+- read access to the source data catalog/schema/tables only if `REQUIRE_USER_AUTH=false`; otherwise grant source access to the users instead (see [Grants](#grants))
 - if Model Landscape should create the control-plane tables itself, `CREATE TABLE` in the control-plane schema
 
 Treat the warehouse grant as a post-deploy check, not a one-time assumption. After every `databricks bundle run control_plane` or manual app deployment, verify the same app identity still has `CAN_USE` on the configured SQL warehouse and regrant it if the app shows warehouse-access errors.

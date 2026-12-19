@@ -22,7 +22,8 @@ def test_refresh_compute_preserves_classic_and_supports_serverless() -> None:
     )
     assert classic["job_cluster_key"] == "refresh_compute"
     assert classic["environments"] == []
-    assert classic["libraries"] == [{"whl": "./dist/model_landscape-*.whl"}]
+    assert classic["libraries"][0] == {"whl": "./dist/model_landscape-*.whl"}
+    assert [library["pypi"]["package"] for library in classic["libraries"][1:]] == _extra("app")
     assert serverless["job_clusters"] == []
     assert serverless["job_cluster_key"] == ""
     assert serverless["libraries"] == []
@@ -30,7 +31,7 @@ def test_refresh_compute_preserves_classic_and_supports_serverless() -> None:
     assert serverless["environment_key"] == environment["environment_key"]
     assert environment["spec"] == {
         "environment_version": "4",
-        "dependencies": ["./dist/model_landscape-*.whl"],
+        "dependencies": ["./dist/model_landscape-*.whl[app]"],
     }
     assert job["tasks"][0]["libraries"] == "${var.refresh_compute.libraries}"
     assert job["tasks"][0]["environment_key"] == "${var.refresh_compute.environment_key}"
@@ -40,23 +41,31 @@ def test_refresh_compute_preserves_classic_and_supports_serverless() -> None:
     assert bundle["targets"]["warehouse_only"]["variables"]["use_lakebase_read_model"] == "false"
 
 
-def test_bundle_builds_both_wheels_into_a_clean_dist() -> None:
+def test_bundle_builds_one_wheel_into_a_clean_dist() -> None:
     build = yaml.safe_load((REPO_ROOT / "databricks.yml").read_text())["artifacts"]["default"][
         "build"
     ]
 
     assert build.splitlines() == [
         "rm -rf dist",
-        "uv build --all-packages --wheel --out-dir dist",
+        "uv build --wheel --out-dir dist",
     ]
 
 
+def _project() -> dict:
+    return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]
+
+
+def _extra(name: str) -> list[str]:
+    return _project()["optional-dependencies"][name]
+
+
 def _wheel_dependency_names() -> set[str]:
-    names: set[str] = set()
-    for pyproject in (REPO_ROOT / "pyproject.toml", REPO_ROOT / "mlflow-lens/pyproject.toml"):
-        project = tomllib.loads(pyproject.read_text())["project"]
-        names |= {Requirement(dep).name.lower() for dep in project["dependencies"]}
-    return names
+    return {Requirement(dep).name.lower() for dep in _project()["dependencies"]}
+
+
+def _is_wheel(spec: str) -> bool:
+    return spec.split("[", 1)[0].endswith(".whl")
 
 
 def _bundle_library_specs() -> list[str]:
@@ -76,21 +85,34 @@ def _bundle_library_specs() -> list[str]:
     return specs
 
 
-def test_bundle_wheel_paths_are_per_package() -> None:
-    wheels = [spec for spec in _bundle_library_specs() if spec.endswith(".whl")]
+def test_bundle_installs_only_the_model_landscape_wheel() -> None:
+    wheels = [spec for spec in _bundle_library_specs() if _is_wheel(spec)]
 
     assert wheels
     for wheel in wheels:
         name = Path(wheel).name
-        assert name in {"model_landscape-*.whl", "mlflow_lens-*.whl"}, wheel
+        assert name in {"model_landscape-*.whl", "model_landscape-*.whl[app]"}, wheel
+
+
+def test_tutorial_installs_core_for_training_and_app_extra_for_monitoring() -> None:
+    tutorial = yaml.safe_load((REPO_ROOT / "resources/tutorial.yml").read_text())
+    envs = {
+        env["environment_key"]: env["spec"]["dependencies"]
+        for env in tutorial["resources"]["jobs"]["tutorial_mlops"]["environments"]
+    }
+
+    assert [spec for spec in envs["tutorial_runtime"] if _is_wheel(spec)] == [
+        "../dist/model_landscape-*.whl"
+    ]
+    assert [spec for spec in envs["monitor_runtime"] if _is_wheel(spec)] == [
+        "../dist/model_landscape-*.whl[app]"
+    ]
 
 
 def test_bundle_does_not_repin_wheel_dependencies() -> None:
     """Pins already declared by a wheel must come from its metadata, not the bundle."""
     repinned = {
-        Requirement(spec).name.lower()
-        for spec in _bundle_library_specs()
-        if not spec.endswith(".whl")
+        Requirement(spec).name.lower() for spec in _bundle_library_specs() if not _is_wheel(spec)
     } & _wheel_dependency_names()
 
     assert repinned == set()
@@ -185,11 +207,11 @@ def test_bundle_declares_spark_refresh_job_variables() -> None:
 
 
 def test_project_dev_dependencies_include_local_spark_support() -> None:
-    payload = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
+    dev = [Requirement(dep) for dep in _extra("dev")]
+    own = next(req for req in dev if req.name == "model-landscape")
+    assert {"app", "spark"} <= own.extras
 
-    dev_dependencies = payload["project"]["optional-dependencies"]["dev"]
-
-    spark = next(Requirement(dep) for dep in dev_dependencies if Requirement(dep).name == "pyspark")
+    spark = next(Requirement(dep) for dep in _extra("spark") if Requirement(dep).name == "pyspark")
     assert "3.5" in spark.specifier  # Classic DBR 15.4.
     assert "4.0" in spark.specifier  # Serverless Spark Connect.
 
@@ -214,3 +236,18 @@ def test_refresh_schedule_defaults_to_paused_and_prod_enables_it() -> None:
     assert job["schedule"]["pause_status"] == "${var.refresh_schedule_pause_status}"
     assert bundle["variables"]["refresh_schedule_pause_status"]["default"] == "PAUSED"
     assert bundle["targets"]["prod"]["variables"]["refresh_schedule_pause_status"] == "UNPAUSED"
+
+
+def test_app_declares_user_authorization_for_source_reads() -> None:
+    app = yaml.safe_load((REPO_ROOT / "resources/app.yml").read_text())["resources"]["apps"][
+        "control_plane"
+    ]
+    template = yaml.safe_load((REPO_ROOT / "app.yaml").read_text())
+    bundle_env = {entry["name"]: entry for entry in app["config"]["env"]}
+    template_env = {entry["name"]: entry for entry in template["env"]}
+
+    # Source-table reads run as the signed-in user through the `sql` scope.
+    assert app["user_api_scopes"] == ["sql"]
+    # A deployed app must not silently fall back to the service principal.
+    assert bundle_env["REQUIRE_USER_AUTH"]["value"] == "true"
+    assert template_env["REQUIRE_USER_AUTH"]["value"] == "true"

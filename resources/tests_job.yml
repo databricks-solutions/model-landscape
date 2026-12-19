@@ -1,6 +1,6 @@
-# Root + SDK suites, including Spark coverage, on serverless-only workspaces.
-# The notebook runner installs both packages and SDK test extras, then runs
-# tests/ and mlflow-lens/tests/ separately.
+# Full pytest suite (app tests plus tests/lens/), including Spark coverage, on
+# serverless-only workspaces. The notebook runner installs the package with its
+# app and shap extras plus the test dependencies, then runs tests/.
 #
 # Deploy: databricks bundle deploy -t warehouse_only --profile <profile>
 # Run:    databricks bundle run run_tests --profile <profile> -t warehouse_only
