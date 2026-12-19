@@ -344,7 +344,9 @@ class ControlPlaneRepository:
         )
 
     def ensure_control_plane(self, *, create_catalog: bool = False) -> None:
-        if create_catalog:
+        if create_catalog and not self._catalog_exists():
+            # A full metastore rejects even CREATE CATALOG IF NOT EXISTS, so
+            # only issue it when the catalog is missing.
             self._warehouse.execute(f"CREATE CATALOG IF NOT EXISTS {self._table_names.catalog}")
         self._ensure_schema_exists()
         for table_name, statement in self._ddl_statements().items():
@@ -384,6 +386,11 @@ class ControlPlaneRepository:
             getattr(self._table_names, logical_name): statement
             for logical_name, statement in ddl(self._table_names).items()
         }
+
+    def _catalog_exists(self) -> bool:
+        catalog_name = _show_pattern_literal(self._table_names.catalog)
+        catalogs = self._warehouse.query(f"SHOW CATALOGS LIKE '{catalog_name}'")
+        return not catalogs.empty
 
     def _schema_exists(self) -> bool:
         schema_name = _show_pattern_literal(self._table_names.schema)

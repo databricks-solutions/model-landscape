@@ -18,7 +18,10 @@ SCHEMA = dbutils.widgets.get("schema")
 
 # COMMAND ----------
 
-spark.sql(f"CREATE CATALOG IF NOT EXISTS {CATALOG}")
+# Skip CREATE CATALOG when the catalog exists: a full metastore rejects even
+# CREATE CATALOG IF NOT EXISTS with UC_RESOURCE_QUOTA_EXCEEDED.
+if spark.sql(f"SHOW CATALOGS LIKE '{CATALOG}'").limit(1).count() == 0:
+    spark.sql(f"CREATE CATALOG IF NOT EXISTS {CATALOG}")
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
 spark.sql(f"USE CATALOG {CATALOG}")
 spark.sql(f"USE SCHEMA {SCHEMA}")
