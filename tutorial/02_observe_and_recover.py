@@ -197,6 +197,7 @@ fraud_monitor = make_monitor_config(
     slice_columns=("region",),
     categorical_columns=("merchant_category", "region"),
     labels_table=fqn("fraud_labels"),
+    label_col="label",
     labels_join_col="entity_id",
     labels_order_col="label_timestamp",
     mlflow_experiment=EXPERIMENT_PATH,
@@ -211,6 +212,7 @@ maintenance_monitor = make_monitor_config(
     slice_columns=("site",),
     categorical_columns=("equipment_class", "site"),
     labels_table=fqn("maintenance_labels"),
+    label_col="label",
     labels_join_col="entity_id",
     labels_order_col="label_timestamp",
 )
@@ -226,6 +228,10 @@ from model_landscape.services.refresh_runner import run_refresh_cycle
 for monitor in (fraud_monitor, maintenance_monitor):
     print(f"Bootstrapping {monitor.display_name}…")
     result = run_refresh_cycle(repository=repository, model_key=monitor.model_key, scope="bootstrap")
+    failed = [r for r in result.results if r.status == "failed"]
+    if failed or not result.results:
+        reasons = "; ".join(r.error or "unknown error" for r in failed) or "no refresh target was selected"
+        raise RuntimeError(f"Bootstrap refresh for {monitor.model_key} failed: {reasons}")
     print(f"  ✓ {result.drift_rows} drift rows · {result.performance_rows} performance rows · {result.incident_rows} incidents")
 
 # COMMAND ----------

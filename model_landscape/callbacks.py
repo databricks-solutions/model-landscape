@@ -497,6 +497,29 @@ def _comparison_history_message(window_count: int, granularity: str = "daily") -
     )
 
 
+# Mirrors services.spark_refresh.CATEGORICAL_TOP_N, which is not imported here
+# because that module pulls in pyspark at import time.
+CATEGORICAL_DRIFT_TOP_N = 100
+
+
+def _categorical_drift_note(config) -> str | None:
+    contract = getattr(config, "contract", None)
+    categorical = tuple(getattr(contract, "categorical_columns", None) or ())
+    if not categorical:
+        return None
+    feature_columns = getattr(contract, "feature_columns", None)
+    if feature_columns:
+        categorical = tuple(column for column in categorical if column in feature_columns)
+        if not categorical:
+            return None
+    return (
+        f"Categorical features ({', '.join(categorical)}) are included in these drift metrics. "
+        "Their PSI, KL, and JS divergence are computed from daily category frequencies, "
+        f"using the top {CATEGORICAL_DRIFT_TOP_N} categories per day with any remainder pooled "
+        "into an other bucket."
+    )
+
+
 def _default_performance_metric(model_id: str | None, backend: DashboardBackend) -> str:
     if not model_id:
         return default_primary_performance_metric("classification")
@@ -3779,13 +3802,9 @@ def register_callbacks(app) -> None:
                     "secondary",
                 )
             )
-            if config and config.contract.categorical_columns:
-                notes.append(
-                    _status_alert(
-                        "Categorical features are stored in the monitor contract, but the current drift engine renders only numeric feature drift on this page.",
-                        "secondary",
-                    )
-                )
+            categorical_note = _categorical_drift_note(config)
+            if categorical_note:
+                notes.append(_status_alert(categorical_note, "secondary"))
             timeline_features = (
                 ranked_features["feature"].tolist() if "feature" in ranked_features.columns else []
             )
