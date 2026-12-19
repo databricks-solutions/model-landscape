@@ -95,10 +95,11 @@ jobs:
               except ModuleNotFoundError:
                   found = False
               assert not found, name + ' must not be a core dependency'
-          assert importlib.metadata.version('model-landscape') == '0.3.0'
-          assert model_landscape.lens.__version__ == '0.3.0', model_landscape.lens.__version__
+          from model_landscape._version import __version__
+          assert importlib.metadata.version('model-landscape') == __version__
+          assert model_landscape.lens.__version__ == __version__, model_landscape.lens.__version__
           assert callable(roc_auc)
-          print('OK: model_landscape.lens 0.3.0 imports from the core wheel')
+          print('OK: model_landscape.lens ' + __version__ + ' imports from the core wheel')
           "
 
       - name: Smoke install the wheel with the app extra

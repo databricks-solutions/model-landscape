@@ -14,7 +14,15 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-APP_ONLY_MODULES = ("dash", "dash_bootstrap_components", "databricks.sql", "psycopg", "pyspark")
+# databricks.sdk is not listed: MLflow 2.x imports it, so it is a transitive core dependency.
+APP_ONLY_MODULES = (
+    "dash",
+    "dash_bootstrap_components",
+    "databricks.sql",
+    "psycopg",
+    "pyspark",
+    "shap",
+)
 
 _SCRIPT = textwrap.dedent(
     """

@@ -50,7 +50,7 @@ app = [
   "psycopg[binary]>=3.2,<4.0",
 ]
 # `model_landscape.lens.export.to_delta`.
-spark = ["pyspark>=3.5"]
+spark = ["pyspark>=3.5,<5.0"]
 # `model_landscape.lens.feature_importance.shap_importance`.
 shap = ["shap>=0.44"]
 dev = [

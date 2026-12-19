@@ -259,3 +259,12 @@ def test_all_lookups_failing_falls_back_to_last_top_step_output(monkeypatch, cap
     with caplog.at_level(logging.DEBUG, logger="model_landscape.lens.summary"):
         assert summary._get_logged_model_id(run) == "m-y"
     assert "All logged model lookups failed" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [{"note": "o'brien"}, {"bad`key": "x"}, {"k": 'a"b'}, {"k": "a\\b"}, {"k": "line\nbreak"}],
+)
+def test_search_all_runs_rejects_tags_that_break_the_filter(tags):
+    with pytest.raises(ValueError, match="cannot contain quotes"):
+        summary._search_all_runs("0", tags=tags)

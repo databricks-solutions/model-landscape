@@ -124,12 +124,25 @@ def load(path: str | None) -> pd.DataFrame:
 
 _PAGE_SIZE = 1000
 
+# MLflow's filter grammar has no reliable escape for quotes inside a literal,
+# so tag keys and values that could break out of one are rejected.
+_UNSAFE_FILTER_CHARS = frozenset("'\"\\`")
+
+
+def _check_filter_literal(value: str, label: str) -> None:
+    if any(char in _UNSAFE_FILTER_CHARS or ord(char) < 32 for char in value):
+        raise ValueError(
+            f"{label} {value!r} cannot contain quotes, backticks, backslashes, or control characters."
+        )
+
 
 def _search_all_runs(experiment_id: str, tags: dict[str, str] | None = None) -> list[Run]:
     """Paginate through all runs in an experiment, defeating the 1000-run cap."""
     filter_parts: list[str] = []
     if tags:
         for k, v in tags.items():
+            _check_filter_literal(str(k), "Tag key")
+            _check_filter_literal(str(v), "Tag value")
             filter_parts.append(f"tags.`{k}` = '{v}'")
     filter_string = " AND ".join(filter_parts) if filter_parts else ""
 
