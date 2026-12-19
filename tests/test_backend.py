@@ -3194,3 +3194,75 @@ def test_get_incidents_data_still_returns_incidents_when_triage_unreadable() -> 
 
     assert len(incidents["open_incidents"]) == 2
     assert "PERMISSION_DENIED" in incidents["triage_error"]
+
+
+def _label_fallback_backend(loader):
+    config = MonitorConfig(
+        model_key="fraud_model_demo",
+        display_name="Fraud Model Demo",
+        source_table="main.model_landscape_demo.inference_logs",
+        contract=InferenceContract(
+            timestamp_col="event_ts",
+            model_id_col="model_id",
+            prediction_col="prediction",
+            label_col="label",
+            feature_columns=("amount",),
+        ),
+        baseline=BaselinePolicy(n_days=7),
+        model_id_value="fraud_model_v1",
+    )
+    repository = SimpleNamespace(
+        _warehouse=_FakeWarehouse(),
+        table_names=SimpleNamespace(performance_metrics="performance_metrics"),
+        list_monitor_configs=lambda status="active": [config],
+        get_monitor_summary=lambda: pd.DataFrame(),
+        get_daily_label_metric_rows=lambda model_id, start_date=None, end_date=None: [],
+        get_source_daily_label_metric_rows=loader,
+    )
+    return DashboardBackend(repository=_with_published_generation(repository))
+
+
+def test_source_label_metric_cache_is_not_shared_across_users() -> None:
+    from flask import Flask
+
+    from model_landscape.services.user_auth import USER_TOKEN_HEADER
+
+    calls: list[str] = []
+
+    def loader(cfg, start_date=None, end_date=None):
+        calls.append("read")
+        return [
+            {
+                "model_key": cfg.model_key,
+                "profile_date": "2026-01-21",
+                "tp": 9,
+                "fp": 1,
+                "fn": 3,
+                "tn": 17,
+                "precision": 0.9,
+                "recall": 0.75,
+                "f1": 0.8182,
+                "accuracy": 0.8667,
+            }
+        ]
+
+    backend = _label_fallback_backend(loader)
+    flask_app = Flask(__name__)
+    with flask_app.test_request_context(headers={USER_TOKEN_HEADER: "token-a"}):
+        backend.get_performance_summary("fraud_model_demo", metric_name="precision")
+        backend.get_performance_summary("fraud_model_demo", metric_name="precision")
+    assert len(calls) == 1
+    with flask_app.test_request_context(headers={USER_TOKEN_HEADER: "token-b"}):
+        backend.get_performance_summary("fraud_model_demo", metric_name="precision")
+    assert len(calls) == 2
+
+
+def test_source_label_metric_fallback_surfaces_access_errors() -> None:
+    from model_landscape.services.user_auth import SourceAccessDeniedError
+
+    def loader(cfg, start_date=None, end_date=None):
+        raise SourceAccessDeniedError("You do not have permission to read this table.")
+
+    backend = _label_fallback_backend(loader)
+    with pytest.raises(SourceAccessDeniedError):
+        backend.get_performance_summary("fraud_model_demo", metric_name="precision")

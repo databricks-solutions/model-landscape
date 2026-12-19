@@ -33,6 +33,7 @@ from model_landscape.services.refresh_engine import (
 )
 from model_landscape.services.refresh_jobs import resolve_shared_workflow_schedule_status
 from model_landscape.services.thresholds import get_thresholds, merged_thresholds
+from model_landscape.services.user_auth import SourceAccessError, source_cache_scope
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,9 @@ _MAX_DASHBOARD_WINDOW_HISTORY = 400
 _MAX_DASHBOARD_PERFORMANCE_WINDOWS = 180
 _MAX_DASHBOARD_DAILY_PROFILE_DAYS = 400
 _EXACT_SOURCE_DAILY_METRIC_CACHE_TTL_SECONDS = 30.0
-_EXACT_SOURCE_DAILY_METRIC_CACHE: dict[tuple[str, str, str, str], tuple[float, pd.DataFrame]] = {}
+_EXACT_SOURCE_DAILY_METRIC_CACHE: dict[
+    tuple[str, str, str, str, str], tuple[float, pd.DataFrame]
+] = {}
 _EXACT_SOURCE_DAILY_METRIC_CACHE_LOCK = Lock()
 _EXACT_PERFORMANCE_BREAKDOWN_CACHE_TTL_SECONDS = 30.0
 _EXACT_PERFORMANCE_BREAKDOWN_CACHE: dict[tuple[object, ...], tuple[float, dict[str, object]]] = {}
@@ -1044,6 +1047,8 @@ class DashboardBackend:
                 class_value=class_value,
             )
             return rows, None
+        except SourceAccessError:
+            raise
         except Exception:
             logger.exception(
                 "Failed to derive filtered daily quality profiles directly from source rows",
@@ -1856,6 +1861,7 @@ class DashboardBackend:
             }
         generation_id = self._published_generation_id(model_id) or ""
         cache_key = (
+            source_cache_scope(),
             model_id,
             generation_id,
             metric_name,
@@ -2278,7 +2284,7 @@ class DashboardBackend:
         if not supports_binary_class_filters(config):
             return pd.DataFrame()
         generation_id = self._published_generation_id(model_id) or ""
-        cache_key = (model_id, start_date, end_date, generation_id)
+        cache_key = (source_cache_scope(), model_id, start_date, end_date, generation_id)
         now = monotonic()
         with _EXACT_SOURCE_DAILY_METRIC_CACHE_LOCK:
             cached = _EXACT_SOURCE_DAILY_METRIC_CACHE.get(cache_key)
@@ -2292,6 +2298,8 @@ class DashboardBackend:
                     end_date=end_date,
                 )
             )
+        except SourceAccessError:
+            raise
         except Exception:
             logger.exception(
                 "Failed to derive daily label metrics directly from the source rows",

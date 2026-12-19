@@ -22,6 +22,7 @@ each Flask request gets its own connection, closed when the request ends.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -39,13 +40,17 @@ _GRANT_HINT = (
     "The signed-in user needs USE CATALOG and USE SCHEMA on the parent catalog and "
     "schema, SELECT on the table, and CAN USE on the SQL warehouse."
 )
+# Match the warehouse's error classes and phrases, not bare status codes: a
+# bare 401 or 403 also matches positions in SQL analysis errors ("pos 401").
 _DENIED_PATTERN = re.compile(
-    r"permission_denied|insufficient_permissions|insufficient privileges|does not have"
-    r"|not authorized|access denied|forbidden|\b403\b"
+    r"permission_denied|insufficient_permissions|insufficient privileges"
+    r"|does not have (?:the )?(?:select|use|usage|read|modify|manage|all privileges"
+    r"|permission|privilege)"
+    r"|not authorized|access denied|forbidden"
 )
 _NOT_VISIBLE_PATTERN = re.compile(r"table_or_view_not_found|schema_not_found|catalog_not_found")
 _TOKEN_REJECTED_PATTERN = re.compile(
-    r"\b401\b|unauthorized|invalid access token|token is expired|token has expired"
+    r"unauthorized|invalid access token|token is expired|token has expired"
 )
 
 
@@ -186,6 +191,18 @@ class UnavailableSourceWarehouse:
             raise self._error
 
         return _raise
+
+
+def source_cache_scope() -> str:
+    """A cache-key component that keeps one user's source reads from another's.
+
+    Results computed from source rows under a user token must only be served
+    back to that token. Service-principal reads share the ``"sp"`` scope.
+    """
+    token = forwarded_user_token()
+    if not token:
+        return "sp"
+    return "user:" + hashlib.sha256(token.encode("utf-8")).hexdigest()[:32]
 
 
 def forwarded_user_token() -> str | None:
