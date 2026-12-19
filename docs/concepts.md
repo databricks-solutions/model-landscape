@@ -1,8 +1,8 @@
 # Concepts
 
-> *MLflow logs everything. mlflow-lens explains it.*
+> *MLflow logs everything. Lens explains it.*
 
-mlflow-lens turns metrics into meaning, runs into stories, and changes into
+Lens turns metrics into meaning, runs into stories, and changes into
 explanations. The SDK is a thin overlay on
 MLflow — it composes with `mlflow.start_run()`, it never wraps or replaces
 it.
@@ -28,17 +28,17 @@ it.
 7. **MLflow 3 native.** First-class LoggedModel support; requires
    `mlflow-skinny>=2.20`, with compatibility checks for MLflow 2.x and 3.x.
 
-## What mlflow-lens is *not*
+## What Lens is *not*
 
 - **Production inference monitoring.** That's the warehouse app's job.
 - **LLM tracing or evaluation.** MLflow 3 handles this natively.
 - **Pipeline orchestration.** Use Databricks Workflows.
 - **Model serving.** Use Databricks Model Serving.
-- **A replacement for MLflow's native UI.** mlflow-lens complements it.
+- **A replacement for MLflow's native UI.** Lens complements it.
 
 ## Two layers: data + figure
 
-Every panel in mlflow-lens is logged as **two artifacts** in the same run:
+Every panel in Lens is logged as **two artifacts** in the same run:
 
 | Artifact | Path | Consumer |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ There are two ways to log a panel:
 ### Quick function (recommended)
 
 ```python
-from mlflow_lens.classifier import roc_auc
+from model_landscape.lens.classifier import roc_auc
 
 fig = roc_auc(model, X, y, log=True)
 ```
@@ -65,7 +65,7 @@ The quick function does three things:
 1. Computes the panel's data (e.g. per-class FPR/TPR/AUC).
 2. Builds a Plotly figure with the shared `lens_layout` theme.
 3. If `log=True`, writes both the JSON data via
-   :func:`mlflow_lens.panels.log_panel` and the HTML figure via
+   :func:`model_landscape.lens.panels.log_panel` and the HTML figure via
    `mlflow.log_figure`.
 
 It returns the Plotly `Figure` so you can `fig.show()` it in a notebook.
@@ -73,7 +73,7 @@ It returns the Plotly `Figure` so you can `fig.show()` it in a notebook.
 ### Low-level `log_panel`
 
 ```python
-from mlflow_lens.panels import log_panel
+from model_landscape.lens.panels import log_panel
 
 log_panel("roc_curve", {"classes": [...], "n_classes": 2})
 ```
@@ -87,7 +87,7 @@ Use this when:
 
 ## Panel types
 
-The panel-type registry lives at :data:`mlflow_lens.panels.PANEL_TYPES`.
+The panel-type registry lives at :data:`model_landscape.lens.panels.PANEL_TYPES`.
 The full list:
 
 | Category | Type | Quick function |
@@ -133,11 +133,11 @@ and arguments.
 
 ## Tags
 
-When `log=True`, mlflow-lens sets a few tags on the run so panels are
+When `log=True`, Lens sets a few tags on the run so panels are
 discoverable without listing the full artifact tree:
 
 ```
-lens.version             # SDK version (e.g. "0.2.0")
+lens.version             # model-landscape package version (e.g. "0.3.0")
 lens.panel.<type>        # "true" if JSON panel artifact exists
 lens.figure.<type>       # "true" if HTML figure artifact exists
 ```

@@ -244,7 +244,7 @@ class MonitorDiscoveryResult:
     label_schema_rows: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     label_preview_rows: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     label_validation: dict[str, Any] = field(default_factory=dict)
-    mlflow_lens_artifacts: MLflowLensArtifacts = field(default_factory=MLflowLensArtifacts)
+    lens_artifacts: MLflowLensArtifacts = field(default_factory=MLflowLensArtifacts)
     confidence: str = "high"
     requires_review: bool = False
     warnings: tuple[str, ...] = field(default_factory=tuple)

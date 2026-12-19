@@ -100,6 +100,6 @@ def test_parses_drift_payload() -> None:
 
 
 def test_app_contract_tracks_sdk_panel_registry() -> None:
-    from mlflow_lens.panels import PANEL_TYPES as SDK_PANEL_TYPES
+    from model_landscape.lens.panels import PANEL_TYPES as SDK_PANEL_TYPES
 
     assert set(PANEL_TYPES) == set(SDK_PANEL_TYPES)

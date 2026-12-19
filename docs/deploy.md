@@ -170,7 +170,6 @@ Warehouse-only:
 cd <repo-root>
 python3 -m pytest
 python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
-python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist ./mlflow-lens
 
 databricks bundle validate \
   -t warehouse_only \
@@ -193,7 +192,6 @@ Lakebase-enabled:
 
 ```bash
 python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
-python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist ./mlflow-lens
 
 databricks bundle validate \
   -t dev \
@@ -210,7 +208,14 @@ Expected result:
 
 - tests pass
 - bundle validation succeeds
-- the wheel build succeeds and `dist/` holds exactly one `model_landscape-*.whl` and one `mlflow_lens-*.whl` (the build clears stale wheels first)
+- the wheel build succeeds and `dist/` holds exactly one `model_landscape-*.whl` (the build clears stale wheels first)
+
+The wheel's core dependencies cover only the Lens SDK. Bundle resources that
+run app code install the `[app]` extra: serverless environments list
+`model_landscape-*.whl[app]`, and the classic refresh cluster, whose `whl`
+library cannot request extras, lists the `[app]` requirements as `pypi`
+libraries next to the wheel. The app itself installs from the root
+`requirements.txt`, which is exported from `uv.lock` with `--extra app`.
 
 If local bundle validation fails with a repo-local `.databricks/bundle` permission error, fix or remove that local bundle directory and rerun. That is a workstation ownership issue, not a Model Landscape bundle contract issue.
 

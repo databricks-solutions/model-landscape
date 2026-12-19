@@ -13,7 +13,6 @@ MARKDOWN_FILES = sorted(
     [
         *REPO_ROOT.glob("*.md"),
         *(REPO_ROOT / "docs").glob("*.md"),
-        *(REPO_ROOT / "mlflow-lens").glob("*.md"),
         *(REPO_ROOT / "tutorial").glob("*.md"),
     ]
 )
@@ -61,11 +60,7 @@ def test_relative_links_and_anchors_resolve(path: Path) -> None:
 def test_docs_do_not_point_at_retired_pages_site() -> None:
     offenders = [
         str(path.relative_to(REPO_ROOT))
-        for path in [
-            *MARKDOWN_FILES,
-            REPO_ROOT / "pyproject.toml",
-            REPO_ROOT / "mlflow-lens/pyproject.toml",
-        ]
+        for path in [*MARKDOWN_FILES, REPO_ROOT / "pyproject.toml"]
         if "github.io" in path.read_text()
     ]
     assert offenders == []

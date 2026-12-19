@@ -7,7 +7,6 @@ on:
   pull_request:
     paths:
       - pyproject.toml
-      - mlflow-lens/pyproject.toml
       - uv.lock
 
 concurrency:
@@ -27,12 +26,11 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             pyproject.toml
-            mlflow-lens/pyproject.toml
 
       - name: Install Python
         run: uv python install 3.12
 
-      - name: Sync deps (workspace + SDK)
+      - name: Sync deps (package + all extras)
         run: uv sync --extra dev
 
       - name: Install pip-audit

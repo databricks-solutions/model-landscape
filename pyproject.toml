@@ -4,44 +4,85 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "model-landscape"
-version = "0.2.0"
-description = "Model Landscape: Databricks-native model observability app"
+dynamic = ["version"]
+description = "Model Landscape: a Databricks-native model observability app and the Lens training-time SDK; works with MLflow"
+readme = "README.md"
 requires-python = ">=3.10"
+license = { file = "LICENSE.md" }
 authors = [
   { name = "Scott McKean", email = "scott.mckean@databricks.com" },
   { name = "Volo Vragov" },
 ]
+keywords = ["databricks", "machine-learning", "model-monitoring", "drift", "observability"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: Other/Proprietary License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# Core = what the Lens SDK (`model_landscape.lens`) needs. Floor-only pins:
+# these libraries are all provided by Databricks runtimes (Serverless env v5 /
+# DBR ML). Capping their upper bound forces pip to downgrade what the runtime
+# already ships (e.g. mlflow-skinny 3.x -> 2.x, which breaks databricks-agents).
+# Floors keep a too-old runtime erroring clearly; no ceilings means no managed
+# runtime gets downgraded on install.
 dependencies = [
-  "dash>=3.0,<5.0",
-  "dash-bootstrap-components>=2.0,<3.0",
-  "databricks-sdk>=0.81,<1.0",
-  "databricks-sql-connector[pyarrow]>=3.7.5,<5.0",
   "mlflow-skinny>=2.20",
   "numpy>=1.26",
   "pandas>=2.2",
   "plotly>=5.24",
-  "psycopg[binary]>=3.2,<4.0",
   "scikit-learn>=1.5",
 ]
 
 [project.optional-dependencies]
+# Databricks App, refresh job, and control-plane setup.
+app = [
+  "dash>=3.0,<5.0",
+  "dash-bootstrap-components>=2.0,<3.0",
+  "databricks-sdk>=0.81,<1.0",
+  "databricks-sql-connector[pyarrow]>=3.7.5,<5.0",
+  "psycopg[binary]>=3.2,<4.0",
+]
+# `model_landscape.lens.export.to_delta`.
+spark = ["pyspark>=3.5,<5.0"]
+# `model_landscape.lens.feature_importance.shap_importance`.
+shap = ["shap>=0.44"]
 dev = [
-  "mlflow-lens",
-  "pyspark>=3.5,<5.0",
+  "model-landscape[app,spark,shap]",
   "pytest>=8.3,<10.0",
   "ruff>=0.6,<1.0",
-  # Non-sklearn ML frameworks supported by mlflow-lens panels; pulled in
-  # at the workspace level so `uv sync --extra dev` covers the Booster
-  # tests in mlflow-lens/tests/test_boosters.py.
+  # Non-sklearn ML frameworks supported by Lens panels; covers the Booster
+  # tests in tests/lens/test_boosters.py.
   "xgboost>=2.0,<4.0",
   "lightgbm>=4.0,<5.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/databricks-solutions/model-landscape"
+Repository = "https://github.com/databricks-solutions/model-landscape"
+Documentation = "https://github.com/databricks-solutions/model-landscape/tree/dev/docs"
+Issues = "https://github.com/databricks-solutions/model-landscape/issues"
 
 [project.scripts]
 model-landscape = "model_landscape.app:main"
 model-landscape-refresh = "model_landscape.workflows.refresh_job:main"
 model-landscape-setup = "model_landscape.workflows.setup_control_plane:main"
 model-landscape-init-hooks = "model_landscape._dev:init_hooks"
+
+[tool.setuptools]
+license-files = ["LICENSE.md", "NOTICE.txt"]
+
+[tool.setuptools.dynamic]
+version = { attr = "model_landscape._version.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["model_landscape*"]
 
 [tool.ruff]
 line-length = 100
@@ -55,6 +96,9 @@ extend-exclude = [
   "tutorial",
   "notebooks",
 ]
+# Apply the excludes even to paths passed explicitly (pre-commit hooks pass
+# staged file names), so every hook version skips the notebook trees.
+force-exclude = true
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -63,22 +107,13 @@ ignore = [
   "B905",  # zip(..., strict=True) is nice-to-have, not a correctness issue
 ]
 
-[tool.setuptools.packages.find]
-include = ["model_landscape*"]
-
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.uv]
-# shap (mlflow-lens `shap`/`dev` extras) depends on numba without a usable floor;
+# shap (`shap`/`dev` extras) depends on numba without a usable floor;
 # unconstrained, uv picks numba 0.53.1 / llvmlite 0.36.0 for Python 3.11, whose
 # build guard requires Python <3.10. numba 0.59 / llvmlite 0.42 are the first
 # releases supporting Python 3.12; uv picks newer releases where 3.13 needs them.
 constraint-dependencies = ["numba>=0.59", "llvmlite>=0.42"]
-
-[tool.uv.workspace]
-members = ["mlflow-lens"]
-
-[tool.uv.sources]
-mlflow-lens = { workspace = true }

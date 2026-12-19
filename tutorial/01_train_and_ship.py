@@ -13,7 +13,7 @@
 # MAGIC
 # MAGIC ```
 # MAGIC  01_train_and_ship       ←  YOU ARE HERE
-# MAGIC  └─ features → 3 candidates → mlflow-lens panels → registered Champion
+# MAGIC  └─ features → 3 candidates → Lens panels → registered Champion
 # MAGIC
 # MAGIC  02_observe_and_recover
 # MAGIC  └─ score → 60 days of drift → monitors → incidents → retrain v2
@@ -68,19 +68,20 @@ print(f"✓ {fqn('fraud_test'):<60s} {test_df.count():>7,} rows")
 # MAGIC %md
 # MAGIC ## Train three candidates
 # MAGIC
-# MAGIC Each run is enriched with **mlflow-lens**: workspace context, structured
+# MAGIC Each run is enriched with **Lens** (`model_landscape.lens`): workspace context, structured
 # MAGIC summary, and cluster context tags. You can inspect these in the MLflow UI;
-# MAGIC the Model Landscape app lists which mlflow-lens artifacts a linked run has.
+# MAGIC the Model Landscape app lists which Lens artifacts a linked run has.
 
 # COMMAND ----------
 
 import mlflow
-from mlflow import MlflowClient
-from mlflow_lens import cost, experiment, summary
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_score
 import xgboost as xgb
+from mlflow import MlflowClient
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_score
+
+from model_landscape.lens import cost, experiment, summary
 
 mlflow.set_experiment(EXPERIMENT_PATH)
 mlflow.autolog(disable=True)
@@ -129,7 +130,7 @@ for name, model in candidates.items():
         mlflow.log_input(train_dataset, context="training")
         mlflow.sklearn.log_model(model, artifact_path="model", input_example=X_test.head(5))
 
-        # mlflow-lens enrichment
+        # Lens enrichment
         experiment.auto_log_context()
         summary.log(task="fraud_detection", primary_metric="f1", score=metrics["f1"],
                     dataset="fraud_train_v1", notes=f"{name} candidate")
@@ -144,7 +145,7 @@ for name, model in candidates.items():
 # MAGIC %md
 # MAGIC ## Pick the best and attach diagnostic panels
 # MAGIC
-# MAGIC The mlflow-lens panel quick functions log both the raw data
+# MAGIC The Lens panel quick functions log both the raw data
 # MAGIC (`lens/panels/{type}.json` — the warehouse app reads these) and an
 # MAGIC interactive Plotly figure (`lens/panels/{type}.html` — opens directly in
 # MAGIC the MLflow UI). One line per panel.
@@ -162,14 +163,14 @@ display(runs_df)
 
 # COMMAND ----------
 
-from mlflow_lens import drift
-from mlflow_lens.classifier import (
+from model_landscape.lens import drift
+from model_landscape.lens.classifier import (
     classification_report,
     confusion_matrix,
     precision_recall,
     roc_auc,
 )
-from mlflow_lens.model_selection import feature_importances, learning_curve
+from model_landscape.lens.model_selection import feature_importances, learning_curve
 
 with mlflow.start_run(run_id=best["run_id"]):
     roc_auc(best_model, X_test, y_test, log=True)
