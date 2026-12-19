@@ -20,6 +20,8 @@ These guides are plain Markdown and render directly on GitHub. Start from the
   SDK artifact contract the app reads.
 - [Design: native Data Quality Monitoring backend](design/native-dqm-backend.md):
   proposal to read native monitor profile and drift tables by default.
+- [Decisions: native Data Quality Monitoring backend](design/native-dqm-decisions.md):
+  options and recommendations for the design's open questions.
 - [Development history](development-history.md)
 
 ## The mlflow-lens SDK
