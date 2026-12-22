@@ -15,7 +15,7 @@ comm==0.2.3
 cryptography==51.0.1
 dash==4.5.2
 dash-bootstrap-components==2.0.4
-databricks-sdk==0.175.0
+databricks-sdk==0.178.0
 databricks-sql-connector==4.11.0
 et-xmlfile==2.0.0
 exceptiongroup==1.3.2 ; python_full_version < '3.11'
@@ -24,7 +24,7 @@ fastapi==0.165.2 ; python_full_version >= '3.11'
 flask==3.1.3
 gitdb==4.0.12
 gitpython==3.2.1
-google-auth==2.63.5
+google-auth==2.63.7
 h11==0.16.0
 idna==3.22
 importlib-metadata==9.0.1 ; python_full_version < '3.11'
@@ -37,7 +37,7 @@ joblib==1.6.0
 lazy-importer==0.1.0 ; python_full_version >= '3.11' and python_full_version < '3.15'
 lz4==4.4.5
 markupsafe==3.0.4
-mlflow-skinny==3.18.1
+mlflow-skinny==3.18.2
 narwhals==2.30.0
 nest-asyncio==1.6.0
 numpy==2.2.6 ; python_full_version < '3.11'
@@ -45,14 +45,14 @@ numpy==2.4.6 ; python_full_version == '3.11.*'
 numpy==2.5.5 ; python_full_version >= '3.12'
 oauthlib==4.0.1
 openpyxl==3.1.5
-opentelemetry-api==1.46.1
-opentelemetry-proto==1.46.1
-opentelemetry-sdk==1.46.1
+opentelemetry-api==1.46.2
+opentelemetry-proto==1.46.2
+opentelemetry-sdk==1.46.2
 opentelemetry-semantic-conventions==0.67b1
 packaging==26.4
 pandas==2.3.3
 plotly==7.2.0
-protobuf==7.37.0
+protobuf==7.37.1
 psycopg==3.3.10
 psycopg-binary==3.3.10 ; implementation_name != 'pypy'
 pyarrow==25.0.1 ; python_full_version < '3.11'
@@ -70,7 +70,7 @@ python-dotenv==1.2.4
 python-multipart==0.0.32 ; python_full_version < '3.11'
 python-multipart==0.0.34 ; python_full_version >= '3.11'
 pytz==2026.6
-pyyaml==6.0.4
+pyyaml==6.0.5
 requests==2.34.2
 retrying==1.4.2
 scikit-learn==1.7.2 ; python_full_version < '3.11'
@@ -89,7 +89,7 @@ thrift==0.25.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6
-urllib3==2.8.0
+urllib3==2.8.1
 uvicorn==0.54.0 ; python_full_version < '3.11'
 uvicorn==0.55.0 ; python_full_version >= '3.11'
 werkzeug==3.1.9
