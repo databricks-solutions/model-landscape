@@ -9,6 +9,25 @@ contains the app and the Lens SDK, released as a tagged GitHub Release
 (`vX.Y.Z`). Releases up to 0.2.0 shipped the SDK as a separate `mlflow-lens`
 wheel tagged `mlflow-lens-vX.Y.Z`.
 
+## [0.4.0] — 2026-12-30
+
+### Security
+
+- **pyarrow CVE-2026-111497 (GHSA-9v8h-qqgm-4m35).** pyarrow bundles Brotli
+  in `libarrow`; 24.0.0 and 25.0.1 ship a decoder with an out-of-bounds write
+  on crafted Brotli streams (Parquet/IPC with Brotli compression). The lock
+  now resolves pyarrow 27.0.0 for every supported Python.
+
+### Changed
+
+- **Python 3.11 or newer is required.** Patched pyarrow (26.0.1+) has no
+  Python 3.10 wheels, so 3.10 support is dropped. All documented targets
+  already run 3.11+: DBR 15.4 LTS, serverless environments 4 and 5, and
+  Databricks Apps.
+- **Dependency refresh.** Minor and patch updates from Dependabot, including
+  `mlflow-skinny` 3.19.0, `databricks-sdk` 0.180.0, `plotly` 7.3.0, and
+  OpenTelemetry 1.46.2.
+
 ## [0.3.0] — 2026-12-30
 
 ### Consolidated into one package

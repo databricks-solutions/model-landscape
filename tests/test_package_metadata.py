@@ -8,7 +8,7 @@ import model_landscape
 import model_landscape.lens
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_VERSION = "0.3.0"
+EXPECTED_VERSION = "0.4.0"
 
 
 def test_single_version_source() -> None:
