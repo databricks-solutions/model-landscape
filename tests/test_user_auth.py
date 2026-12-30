@@ -371,3 +371,42 @@ def test_forked_worker_repository_reads_source_as_service_principal(monkeypatch)
     repository, _sp = _repository(lambda warehouse: object())
     forked = repository.fork_for_worker()
     assert forked._source_warehouse is forked._warehouse
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "[PARSE_SYNTAX_ERROR] Syntax error at or near 'FROM' (line 1, pos 401)",
+        "[UNRESOLVED_COLUMN] Column at pos 403 cannot be resolved",
+        "[DATATYPE_MISMATCH] The struct does not have a field named `x`",
+    ],
+)
+def test_classify_source_error_ignores_sql_errors_with_status_like_numbers(error) -> None:
+    assert user_auth.classify_source_error(RuntimeError(error)) is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "PERMISSION_DENIED: User does not have SELECT on Table 'main.x.t'",
+        "User does not have USE CATALOG on Catalog 'main'",
+        "HTTP 403 Forbidden",
+    ],
+)
+def test_classify_source_error_still_detects_denials(error) -> None:
+    translated = user_auth.classify_source_error(RuntimeError(error))
+    assert isinstance(translated, SourceAccessDeniedError)
+    assert "permission" in str(translated)
+
+
+def test_source_cache_scope_separates_users_and_service_principal() -> None:
+    flask_app = Flask(__name__)
+    with flask_app.test_request_context():
+        assert user_auth.source_cache_scope() == "sp"
+    with flask_app.test_request_context(headers={user_auth.USER_TOKEN_HEADER: "token-a"}):
+        scope_a = user_auth.source_cache_scope()
+    with flask_app.test_request_context(headers={user_auth.USER_TOKEN_HEADER: "token-b"}):
+        scope_b = user_auth.source_cache_scope()
+    assert scope_a.startswith("user:") and scope_b.startswith("user:")
+    assert scope_a != scope_b
+    assert "token-a" not in scope_a

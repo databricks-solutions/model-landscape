@@ -4108,7 +4108,7 @@ def register_callbacks(app) -> None:
             logger.exception("Failed to render feature deep dive", exc_info=error)
             return (
                 make_empty_state(
-                    "Could not load feature detail. Check logs and try again.",
+                    _callback_error_message("feature detail", error),
                     icon="fas fa-triangle-exclamation",
                 ),
                 html.Div(),
