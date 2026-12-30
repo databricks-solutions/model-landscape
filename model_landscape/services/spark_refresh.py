@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -511,7 +511,7 @@ def _sql_date_literal(value: str) -> str:
 
 
 def _current_utc_timestamp_string() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _normalize_rows_with_model_key(
@@ -1805,7 +1805,7 @@ class SparkRefreshRepository(ControlPlaneRepository):
                 "prediction_std": prediction_std,
                 "daily_volume": json.dumps(daily_volume),
                 "null_rates": json.dumps(null_rates),
-                "computed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "computed_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "source_run_id": generation_id,
             }
         ]

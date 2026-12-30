@@ -1,9 +1,8 @@
 from __future__ import annotations
 
+import tomllib
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-
-import tomllib
 
 import model_landscape
 import model_landscape.lens

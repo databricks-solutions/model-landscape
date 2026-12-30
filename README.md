@@ -8,7 +8,7 @@
 [![Unity Catalog](https://img.shields.io/badge/Unity_Catalog-Inference_Tables-00A1C9?style=for-the-badge)](https://docs.databricks.com/en/data-governance/unity-catalog/index.html)
 [![Serverless](https://img.shields.io/badge/Serverless-Refresh-00C851?style=for-the-badge)](https://docs.databricks.com/en/compute/serverless.html)
 [![MLflow](https://img.shields.io/badge/MLflow-2.x_%7C_3.x-0194E2?style=for-the-badge&logo=mlflow&logoColor=white)](https://mlflow.org)
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org)
 
 Databricks-native model observability: catch drift before it costs you. This
 repository ships one Python package, `model-landscape`, with two parts:

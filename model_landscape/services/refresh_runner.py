@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import timedelta, timezone
+from datetime import UTC, timedelta
 from typing import Literal
 
 import pandas as pd
@@ -88,7 +88,7 @@ class TargetSelectionResult:
 
 
 def _utc_now() -> pd.Timestamp:
-    return pd.Timestamp.now(tz=timezone.utc)
+    return pd.Timestamp.now(tz=UTC)
 
 
 def _coerce_timestamp(value: object) -> pd.Timestamp | None:

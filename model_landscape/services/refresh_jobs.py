@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from model_landscape.config import settings
@@ -191,7 +191,7 @@ def _pause_status(resource: object | None) -> str:
 
 
 def _checked_at_text() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _schedule_interval_label(interval_hours: int | None) -> str:

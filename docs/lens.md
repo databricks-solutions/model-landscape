@@ -21,7 +21,7 @@ it installs without downgrading anything the runtime already provides:
 
 | Dependency      | Env v5 ships | model-landscape requires |
 | --------------- | ------------ | ------------------------ |
-| Python          | 3.12.3       | `>=3.10`                 |
+| Python          | 3.12.3       | `>=3.11`                 |
 | mlflow-skinny   | 3.8.1        | `>=2.20`                 |
 | numpy           | 2.1.3        | `>=1.26`                 |
 | pandas          | 2.2.3        | `>=2.2`                  |
