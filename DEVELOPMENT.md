@@ -47,23 +47,25 @@ local Chrome to export the PNGs.
 
 | Branch | Head | Status |
 |---|---|---|
-| `main` | published code | stable |
-| `dev` | integration branch | one `model-landscape` package at `0.3.0`, unreleased |
+| `main` | published code | `v0.3.0` released |
+| `dev` | integration branch | `0.4.0` (Python >=3.11, pyarrow CVE fix), unreleased |
 
-The only published release is the deprecated `mlflow-lens-v0.2.0` SDK
-wheel. The release workflow (`.github/workflows/release.yml`) will, after
-approval, fire only on a `vX.Y.Z` tag push; merging a branch into `main`
-doesn't ship anything. Shipping is always a deliberate tag-and-push step.
+Published releases: `v0.3.0` (one `model-landscape` package) and the
+deprecated `mlflow-lens-v0.2.0` SDK wheel. The release workflow
+(`.github/workflows/release.yml`) will, after approval, fire only on a
+`vX.Y.Z` tag push; merging a branch into `main` doesn't ship anything.
+Shipping is always a deliberate tag-and-push step.
 
-## Path to the next release (v0.3.0)
+## Path to the next release (v0.4.0)
 
 The full runbook is in [`docs/releasing.md`](docs/releasing.md):
 
 1. Land `dev` in `main` through a PR.
-2. Tag `main` with `v0.3.0` and push the tag.
+2. Tag `main` with `v0.4.0` and push the tag.
 3. Build, smoke-install (core, then `[app]`), and publish the GitHub Release
    manually until Actions is approved.
-4. Mark the `mlflow-lens-v0.2.0` release as deprecated in its release notes.
+4. Point the install snippets in `README.md` and `docs/` at the `v0.4.0`
+   wheel.
 
 ## In flight
 

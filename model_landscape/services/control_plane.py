@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
-from datetime import timezone
+from datetime import UTC
 from typing import Any
 from uuid import uuid4
 
@@ -646,7 +646,7 @@ class ControlPlaneRepository:
             return
         if not configs:
             return
-        queued_at = pd.Timestamp.now(tz=timezone.utc).isoformat()
+        queued_at = pd.Timestamp.now(tz=UTC).isoformat()
         for config in configs:
             if (
                 not config.schedule_enabled
@@ -1323,7 +1323,7 @@ class ControlPlaneRepository:
 
     def ensure_monitor_runtime_state(self, config: MonitorConfig) -> MonitorRuntimeState:
         existing = self.get_monitor_runtime_state(config.model_key)
-        now = pd.Timestamp.now(tz=timezone.utc).isoformat()
+        now = pd.Timestamp.now(tz=UTC).isoformat()
         bootstrap_completed = bool(
             self.get_latest_published_generation_id(config.model_key)
             or not self._warehouse.query_params(
@@ -1370,7 +1370,7 @@ class ControlPlaneRepository:
 
     def mark_monitor_bootstrap_pending(self, config: MonitorConfig) -> MonitorRuntimeState:
         existing = self.get_monitor_runtime_state(config.model_key)
-        now = pd.Timestamp.now(tz=timezone.utc).isoformat()
+        now = pd.Timestamp.now(tz=UTC).isoformat()
         state = MonitorRuntimeState(
             model_key=config.model_key,
             bootstrap_status="pending",
@@ -2436,7 +2436,7 @@ class ControlPlaneRepository:
         label_rows_scanned: int = 0,
     ) -> str:
         run_id = str(uuid4())
-        started_at = pd.Timestamp.now(tz=timezone.utc).isoformat()
+        started_at = pd.Timestamp.now(tz=UTC).isoformat()
         self._warehouse.execute_params(
             f"""
             INSERT INTO {self._table_names.refresh_runs} (
@@ -2497,7 +2497,7 @@ class ControlPlaneRepository:
         generation_id: str | None = None,
         publish: bool = False,
     ) -> None:
-        completed_at = pd.Timestamp.now(tz=timezone.utc).isoformat()
+        completed_at = pd.Timestamp.now(tz=UTC).isoformat()
         published_at = completed_at if publish and status == "completed" else None
         self._warehouse.execute_params(
             f"""
@@ -3023,7 +3023,7 @@ class ControlPlaneRepository:
                 model_key,
                 feature_name,
                 json.dumps([float(value) for value in edges]),
-                pd.Timestamp.now(tz=timezone.utc).isoformat(),
+                pd.Timestamp.now(tz=UTC).isoformat(),
                 source_run_id or "",
             )
             for feature_name, edges in sorted(specs.items())
@@ -3075,7 +3075,7 @@ class ControlPlaneRepository:
             self._get_daily_quality_profile_rows_for_generation(
                 model_key, source_run_id=source_run_id
             ),
-            pd.Timestamp.now(tz=timezone.utc).isoformat(),
+            pd.Timestamp.now(tz=UTC).isoformat(),
         )
         self._insert_quality_rows(quality_rows, source_run_id=source_run_id)
 

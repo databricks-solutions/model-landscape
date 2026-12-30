@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
@@ -29,7 +29,7 @@ def _normalize_scalar(value: Any) -> Any:
         return None
     if isinstance(value, pd.Timestamp):
         if value.tzinfo is None:
-            return value.to_pydatetime().replace(tzinfo=timezone.utc)
+            return value.to_pydatetime().replace(tzinfo=UTC)
         return value.to_pydatetime()
     return value
 
@@ -233,7 +233,7 @@ class LakebaseReadModel:
         if not self.configured:
             return
         self.ensure_schema()
-        synced_at = datetime.now(timezone.utc)
+        synced_at = datetime.now(UTC)
         inventory_rows = [
             (
                 config.model_key,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import mlflow
@@ -185,7 +185,7 @@ def _run_to_envelope(run: Run) -> dict:
             if info.end_time and info.start_time
             else None
         ),
-        "indexed_at": datetime.now(timezone.utc).isoformat(),
+        "indexed_at": datetime.now(UTC).isoformat(),
         "has_lens_artifacts": summary_data is not None,
         "metrics": data.metrics,
         "params": data.params,

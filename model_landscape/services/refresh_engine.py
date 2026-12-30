@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import numpy as np
@@ -1348,7 +1348,7 @@ def refresh_monitor_backfill(
             window_rows=[],
         )
 
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     all_drift_rows: list[dict[str, Any]] = []
     all_incident_history_rows: list[dict[str, Any]] = []
     all_quality_history_rows: list[dict[str, Any]] = []
@@ -1593,7 +1593,7 @@ def refresh_monitor_window_frames(
             window_rows=[],
         )
 
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    now = datetime.now(UTC).isoformat(timespec="seconds")
     drift_rows: list[dict[str, Any]] = []
     performance_rows: list[dict[str, Any]] = []
     quality_history_rows: list[dict[str, Any]] = []
