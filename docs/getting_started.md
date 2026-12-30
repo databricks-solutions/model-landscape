@@ -139,7 +139,7 @@ matrix covers 2.x and 3.x. Only the MLflow 3 checks exercise LoggedModel outputs
 the corresponding tests skip on MLflow 2.
 
 For Databricks, check the environment's installed dependencies before using
-`--no-deps`: Python >=3.10, MLflow >=2.20, NumPy >=1.26, pandas >=2.2,
+`--no-deps`: Python >=3.11, MLflow >=2.20, NumPy >=1.26, pandas >=2.2,
 Plotly >=5.24, and scikit-learn >=1.5. Serverless environment version 4 supports
 the app's refresh workflow; the Serverless version 5 ML base environment is an
 SDK installation target. Classic refresh defaults to DBR 15.4; DBR ML and other

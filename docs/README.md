@@ -41,7 +41,7 @@ These guides are plain Markdown and render directly on GitHub. Start from the
 
 ## Status
 
-The `model-landscape` package (app plus Lens SDK) is at `0.3.0` (alpha). Panel JSON schemas are versioned
+The `model-landscape` package (app plus Lens SDK) is at `0.4.0` (alpha). Panel JSON schemas are versioned
 (`schema_version: "1"`) and considered stable; the Python API may evolve
 before 1.0.
 

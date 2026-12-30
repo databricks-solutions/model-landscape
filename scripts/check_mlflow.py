@@ -67,7 +67,7 @@ def main() -> int:
             # SDK cache/export tests need Arrow with either connector major.
             "--with",
             "pyarrow>=14",
-            # Keep SHAP's transitive compiler dependencies on Python 3.10+ releases.
+            # Keep SHAP's transitive compiler dependencies on Python 3.11+ releases.
             "--with",
             "numba>=0.59",
             "--with",

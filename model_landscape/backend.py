@@ -4,7 +4,7 @@ import inspect
 import json
 import logging
 from dataclasses import dataclass
-from datetime import timezone
+from datetime import UTC
 from threading import Lock
 from time import monotonic
 
@@ -843,7 +843,7 @@ class DashboardBackend:
                 daily_quality_profile_rows=[],
                 daily_feature_profile_rows=class_feature_rows,
                 daily_performance_profile_rows=[],
-                computed_at=pd.Timestamp.now(tz=timezone.utc).isoformat(),
+                computed_at=pd.Timestamp.now(tz=UTC).isoformat(),
                 include_drift_quality=True,
                 include_performance=False,
             )
@@ -1270,7 +1270,7 @@ class DashboardBackend:
         rows = build_daily_class_feature_profile_rows(
             config=config,
             inference_df=frame,
-            computed_at=pd.Timestamp.now(tz=timezone.utc).isoformat(),
+            computed_at=pd.Timestamp.now(tz=UTC).isoformat(),
         )
         filtered_rows = [
             row

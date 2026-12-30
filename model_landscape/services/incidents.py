@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from model_landscape.services.thresholds import merged_thresholds
@@ -12,7 +12,7 @@ def _observed_at(row: dict[str, Any]) -> str:
     recorded = str(row.get("computed_at") or row.get("observed_at") or "").strip()
     if recorded:
         return recorded
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _incident_candidate(
@@ -107,9 +107,9 @@ def build_incident_history(
     for window in ordered_windows:
         window_id = str(window.get("window_id") or "")
         current = _incident_map(rows_by_window.get(window_id, []), active_thresholds)
-        observed_at = str(window.get("created_at") or "").strip() or datetime.now(
-            timezone.utc
-        ).isoformat(timespec="seconds")
+        observed_at = str(window.get("created_at") or "").strip() or datetime.now(UTC).isoformat(
+            timespec="seconds"
+        )
         for key in sorted(set(previous) | set(current)):
             previous_row = previous.get(key)
             current_row = current.get(key)

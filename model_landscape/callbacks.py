@@ -5,7 +5,7 @@ import logging
 import os
 import re
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, urlencode
@@ -2995,7 +2995,7 @@ def register_callbacks(app) -> None:
                     _incident_alert_setup_status(backend.repository),
                 ]
             ),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             session,
             session,
             _render_workspace_readiness(readiness_state),
@@ -3306,7 +3306,7 @@ def register_callbacks(app) -> None:
             )
         return (
             _status_block(messages),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             session,
         )
 
@@ -3690,7 +3690,7 @@ def register_callbacks(app) -> None:
             if ctx.triggered_id == "drift-reset-thresholds-btn"
             else "Saved drift thresholds."
         )
-        return _status_alert(action_text, "success"), datetime.now(timezone.utc).isoformat(
+        return _status_alert(action_text, "success"), datetime.now(UTC).isoformat(
             timespec="seconds"
         )
 
@@ -6003,7 +6003,7 @@ def register_callbacks(app) -> None:
             ), no_update
         return (
             _status_alert(f"Updated monitor settings for {updated.display_name}.", "success"),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     @app.callback(
@@ -6025,7 +6025,7 @@ def register_callbacks(app) -> None:
                 f"Updated the shared refresh workflow to {status.current_label.lower()} for job {status.job_id}.",
                 "success",
             ),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     @app.callback(
@@ -6077,7 +6077,7 @@ def register_callbacks(app) -> None:
                 f"Triggered the initial refresh for {config.display_name} (job_id={trigger.job_id}{run_id_text}). Check Overview in a minute.",
                 "success",
             ),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     @app.callback(
@@ -6127,7 +6127,7 @@ def register_callbacks(app) -> None:
                 f"Archived {config.display_name} ({resolved_key}). It is no longer active, but its historical rows under this model key were kept.",
                 "success",
             ),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     @app.callback(
@@ -6168,7 +6168,7 @@ def register_callbacks(app) -> None:
                 f"Restored {config.display_name} ({resolved_key}). It is active again and eligible for scheduled refresh.",
                 "success",
             ),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
         )
 
     @app.callback(
@@ -6285,5 +6285,5 @@ def register_callbacks(app) -> None:
                 f"Deleted {config.display_name} ({resolved_key}) and its persisted monitoring history under that model key.",
                 "success",
             ),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
         )
