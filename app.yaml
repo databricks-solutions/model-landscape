@@ -4,25 +4,39 @@ command:
   - model_landscape.app
 
 env:
+  - name: MLFLOW_TRACKING_URI
+    value: databricks
   - name: APP_TITLE
     value: Model Landscape
-  - name: PYTHONPATH
-    value: src
   - name: CONTROL_PLANE_CATALOG
     value: ""
   - name: CONTROL_PLANE_SCHEMA
     value: ""
   - name: SQL_WAREHOUSE_ID
-    value: ""
+    valueFrom: sql_warehouse
   - name: LAKEBASE_SCHEMA
     value: model_landscape_ui
   - name: REFRESH_JOB_ID
-    value: ""
+    valueFrom: refresh_job
   - name: REFRESH_JOB_NAME
     value: model-landscape-refresh
   - name: BOOTSTRAP_REFRESH_JOB_ID
     value: ""
   - name: BOOTSTRAP_REFRESH_JOB_NAME
     value: ""
-  - name: GENIE_SPACE_ID
+  # Incident alerts: set at least one destination ID or email to enable.
+  - name: INCIDENT_ALERT_DESTINATION_IDS
     value: ""
+  - name: INCIDENT_ALERT_EMAILS
+    value: ""
+  - name: INCIDENT_ALERT_MIN_SEVERITY
+    value: critical
+  - name: MODEL_LANDSCAPE_APP_URL
+    value: ""
+  # Source-table reads run as the signed-in user via Databricks Apps user
+  # authorization. app.yaml cannot declare scopes: add the `sql` scope under
+  # the app's Settings > User authorization (or `user_api_scopes` in the
+  # bundle, resources/app.yml). With "true", a missing user token fails the
+  # read instead of falling back to the app service principal.
+  - name: REQUIRE_USER_AUTH
+    value: "true"

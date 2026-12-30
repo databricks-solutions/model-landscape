@@ -135,6 +135,93 @@ def incident_history_migration_columns() -> dict[str, str]:
     }
 
 
+def unacknowledged_incidents_view_ddl(table_names: TableNames) -> str:
+    """Open incidents in the latest published generation that nobody has acknowledged.
+
+    An acknowledgement only counts for the incident's current episode (the
+    window_end of its latest ``opened`` event), matching
+    ``services.incident_triage.build_triage_state``.
+    """
+    return f"""
+        CREATE OR REPLACE VIEW {table_names.unacknowledged_incidents_view} AS
+        WITH latest_published AS (
+            SELECT model_key, generation_id
+            FROM (
+                SELECT
+                    model_key,
+                    generation_id,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY model_key
+                        ORDER BY published_at DESC, completed_at DESC, started_at DESC
+                    ) AS row_num
+                FROM {table_names.refresh_runs}
+                WHERE generation_id IS NOT NULL
+                  AND generation_id <> ''
+                  AND published_at IS NOT NULL
+            ) ranked_generations
+            WHERE row_num = 1
+        ),
+        open_incidents AS (
+            SELECT incidents.*
+            FROM {table_names.incidents} incidents
+            INNER JOIN latest_published published
+                ON incidents.model_key = published.model_key
+               AND incidents.source_run_id = published.generation_id
+            WHERE incidents.status = 'open'
+        ),
+        opened_events AS (
+            SELECT history.model_key, history.feature_name, history.metric_name, MAX(history.window_end) AS episode_window_end
+            FROM {table_names.incident_history} history
+            INNER JOIN latest_published published
+                ON history.model_key = published.model_key
+               AND history.source_run_id = published.generation_id
+            WHERE history.event_type = 'opened'
+            GROUP BY history.model_key, history.feature_name, history.metric_name
+        ),
+        latest_ack AS (
+            SELECT model_key, feature_name, metric_name, episode_window_end, action
+            FROM (
+                SELECT
+                    model_key,
+                    feature_name,
+                    metric_name,
+                    episode_window_end,
+                    action,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY model_key, feature_name, metric_name, episode_window_end
+                        ORDER BY created_at DESC, action_id DESC
+                    ) AS row_num
+                FROM {table_names.incident_actions}
+                WHERE action IN ('acknowledge', 'unacknowledge')
+            ) ranked_actions
+            WHERE row_num = 1
+        )
+        SELECT
+            o.model_key,
+            configs.display_name,
+            o.feature_name,
+            o.metric_name,
+            o.severity,
+            o.metric_value,
+            o.window_end,
+            COALESCE(e.episode_window_end, o.window_end) AS episode_window_end,
+            o.observed_at
+        FROM open_incidents o
+        LEFT JOIN opened_events e
+            ON o.model_key = e.model_key
+           AND o.feature_name = e.feature_name
+           AND o.metric_name = e.metric_name
+        LEFT JOIN latest_ack a
+            ON o.model_key = a.model_key
+           AND o.feature_name = a.feature_name
+           AND o.metric_name = a.metric_name
+           AND a.episode_window_end = COALESCE(e.episode_window_end, o.window_end)
+        LEFT JOIN {table_names.monitor_configs} configs
+            ON o.model_key = configs.model_key
+        WHERE a.action IS NULL OR a.action = 'unacknowledge'
+    """.strip()
+
+
 def ddl(table_names: TableNames) -> dict[str, str]:
     return {
         "monitor_configs": f"""

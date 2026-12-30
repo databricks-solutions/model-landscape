@@ -73,6 +73,10 @@ class TableNames:
         return f"{self.namespace}.incident_actions"
 
     @property
+    def unacknowledged_incidents_view(self) -> str:
+        return f"{self.namespace}.unacknowledged_incidents"
+
+    @property
     def refresh_runs(self) -> str:
         return f"{self.namespace}.refresh_runs"
 

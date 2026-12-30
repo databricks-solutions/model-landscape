@@ -1,0 +1,131 @@
+name: Release model-landscape
+
+on:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'pyproject.toml'
+      - 'model_landscape/**'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify wheel
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Resolve package version
+        id: version
+        run: |
+          PKG_VERSION=$(grep '^__version__' model_landscape/_version.py | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Package version: $PKG_VERSION"
+
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [ "${{ steps.version.outputs.version }}" != "$TAG_VERSION" ]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' implies version '$TAG_VERSION' but _version.py says '${{ steps.version.outputs.version }}'"
+            exit 1
+          fi
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Check distribution metadata
+        run: uvx twine check dist/*
+
+      - name: Smoke-install wheel in a clean venv
+        run: |
+          uv venv /tmp/smoke --python 3.12
+          uv pip install --python /tmp/smoke/bin/python dist/*.whl
+          (cd /tmp && /tmp/smoke/bin/python -c "
+          import model_landscape.lens as lens
+          from model_landscape.lens import cost, drift, experiment, panels, summary
+          from model_landscape.analytics.drift import compute_psi
+          assert lens.__version__ == '${{ steps.version.outputs.version }}', lens.__version__
+          print(f'OK: model_landscape.lens {lens.__version__} imports without extras')
+          ")
+          uv pip install --python /tmp/smoke/bin/python "$(ls dist/*.whl)[app]"
+          (cd /tmp && /tmp/smoke/bin/python -c "
+          from model_landscape.app import create_app
+          print('OK: model_landscape.app imports with the [app] extra')
+          ")
+
+      - name: Upload dist artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: model-landscape-dist
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download dist artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: model-landscape-dist
+          path: dist
+
+      - name: Generate SHA256 checksums
+        working-directory: dist
+        run: |
+          sha256sum *.whl *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: model-landscape ${{ needs.build.outputs.version }}
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## Install
+
+            ```bash
+            pip install "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/model_landscape-${{ needs.build.outputs.version }}-py3-none-any.whl"
+            ```
+
+            Or pin in `requirements.txt` / `pyproject.toml`:
+
+            ```
+            model-landscape @ https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/model_landscape-${{ needs.build.outputs.version }}-py3-none-any.whl
+            ```
+
+            ## Verify checksum (optional)
+
+            ```bash
+            curl -LO https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/SHA256SUMS
+            sha256sum -c SHA256SUMS
+            ```
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS

@@ -40,6 +40,7 @@ def make_monitor_config(
     slice_columns: tuple[str, ...] = (),
     categorical_columns: tuple[str, ...] = (),
     labels_table: str | None = None,
+    label_col: str | None = None,
     labels_join_col: str | None = None,
     labels_order_col: str | None = None,
     mlflow_experiment: str | None = None,
@@ -64,6 +65,7 @@ def make_monitor_config(
             prediction_score_col=prediction_score_col,
             entity_id_col=entity_id_col,
             model_version_col=model_version_col,
+            label_col=label_col,
             feature_columns=tuple(feature_columns),
             slice_columns=tuple(slice_columns),
             categorical_columns=tuple(categorical_columns),
@@ -75,6 +77,6 @@ def make_monitor_config(
         drift_cadence_preset="daily",
         performance_cadence_preset="daily_7d_repair",
         schedule_enabled=True,
-        mlflow=MLflowLineage(experiment_name=mlflow_experiment) if mlflow_experiment else None,
+        mlflow=MLflowLineage(experiment_name=mlflow_experiment),
         created_by=created_by,
     )

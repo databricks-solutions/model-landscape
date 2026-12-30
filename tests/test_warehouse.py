@@ -35,7 +35,9 @@ class _Connection:
         return _Cursor(self)
 
 
-def _make_connection(monkeypatch, fail_first: int) -> tuple[WarehouseConnection, list[str], list[int]]:
+def _make_connection(
+    monkeypatch, fail_first: int
+) -> tuple[WarehouseConnection, list[str], list[int]]:
     warehouse = WarehouseConnection.__new__(WarehouseConnection)
     warehouse._conn = None
     warehouse._cache = {}

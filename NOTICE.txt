@@ -6,7 +6,10 @@ the full license text.
 
 This product includes third-party software whose licenses are listed below.
 The list reflects the packages resolved by `uv.lock` and installed by the
-Databricks App at runtime. Tutorial notebooks under `tutorial/` run on
+Databricks App at runtime (the package plus its `[app]` extra). A plain
+`pip install model-landscape` for the Lens SDK installs a subset of this
+list. The optional `[spark]` and `[shap]` extras add `pyspark` (Apache-2.0)
+and `shap` (MIT) and are not enumerated below. Tutorial notebooks under `tutorial/` run on
 Databricks Serverless v5 and use libraries provided by the serverless
 runtime (for example, `mlflow`, `scikit-learn`, `xgboost`); those runtime
 libraries are not bundled with this distribution and are not enumerated
@@ -108,5 +111,5 @@ Notes on specific licenses:
 How to regenerate this list:
 
     uv lock                                            # resolve dependencies
-    uv export --no-hashes --no-emit-project --no-dev   # snapshot
+    uv export --no-hashes --no-emit-project --no-dev --extra app   # snapshot
     # then refresh this table from PyPI metadata for each resolved package.

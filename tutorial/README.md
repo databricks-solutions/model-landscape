@@ -19,10 +19,10 @@ databricks bundle run tutorial_mlops
 
 | # | Notebook | What happens |
 |---|----------|--------------|
-| 01 | `01_train_and_ship` | Build a 100k-row fraud dataset, train 3 candidates, log mlflow-lens panels (ROC, confusion matrix, PR curve, classification report, feature importances, learning curve), register the best as Champion. |
+| 01 | `01_train_and_ship` | Build a 100k-row fraud dataset, train 3 candidates, log Lens panels (ROC, confusion matrix, PR curve, classification report, feature importances, learning curve), register the best as Champion. |
 | 02 | `02_observe_and_recover` | Score with Champion, fast-forward 60 days of drifted inference (+ a second model for fleet monitoring), create monitors, bootstrap-refresh, investigate incidents, retrain v2, promote, redeploy. |
 
-The mlflow-lens panel quick functions in notebook 1 log **both** the
+The Lens panel quick functions in notebook 1 log **both** the
 structured JSON payload (`lens/panels/{type}.json`, consumed by the
 warehouse app) **and** an interactive Plotly figure
 (`lens/panels/{type}.html`, viewable directly in the MLflow UI).

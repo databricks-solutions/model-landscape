@@ -161,8 +161,13 @@ if not SQL_WAREHOUSE_ID:
     SQL_WAREHOUSE_ID = warehouses[0].id
     print(f"Using warehouse: {warehouses[0].name} ({SQL_WAREHOUSE_ID})")
 
-OBSERVABILITY_CATALOG = "model_observability"
-OBSERVABILITY_SCHEMA = "control_plane"
+# Write to the same control plane the app reads. The bundle job passes the
+# app's control_plane_catalog / control_plane_schema; the defaults are only
+# for running the notebook by hand.
+dbutils.widgets.text("control_plane_catalog", "model_observability", "Control-plane catalog")
+dbutils.widgets.text("control_plane_schema", "control_plane", "Control-plane schema")
+OBSERVABILITY_CATALOG = dbutils.widgets.get("control_plane_catalog").strip() or "model_observability"
+OBSERVABILITY_SCHEMA = dbutils.widgets.get("control_plane_schema").strip() or "control_plane"
 obs = f"{OBSERVABILITY_CATALOG}.{OBSERVABILITY_SCHEMA}"
 
 from model_landscape.services.control_plane import build_repository
@@ -172,7 +177,8 @@ repository = build_repository(
     catalog=OBSERVABILITY_CATALOG,
     schema=OBSERVABILITY_SCHEMA,
 )
-repository.ensure_control_plane(create_catalog=True)
+# Creates the schema and tables if missing; the catalog must already exist.
+repository.ensure_control_plane()
 print(f"✓ Observability store ready at {obs}")
 
 # COMMAND ----------
@@ -191,6 +197,7 @@ fraud_monitor = make_monitor_config(
     slice_columns=("region",),
     categorical_columns=("merchant_category", "region"),
     labels_table=fqn("fraud_labels"),
+    label_col="label",
     labels_join_col="entity_id",
     labels_order_col="label_timestamp",
     mlflow_experiment=EXPERIMENT_PATH,
@@ -205,6 +212,7 @@ maintenance_monitor = make_monitor_config(
     slice_columns=("site",),
     categorical_columns=("equipment_class", "site"),
     labels_table=fqn("maintenance_labels"),
+    label_col="label",
     labels_join_col="entity_id",
     labels_order_col="label_timestamp",
 )
@@ -220,6 +228,10 @@ from model_landscape.services.refresh_runner import run_refresh_cycle
 for monitor in (fraud_monitor, maintenance_monitor):
     print(f"Bootstrapping {monitor.display_name}…")
     result = run_refresh_cycle(repository=repository, model_key=monitor.model_key, scope="bootstrap")
+    failed = [r for r in result.results if r.status == "failed"]
+    if failed or not result.results:
+        reasons = "; ".join(r.error or "unknown error" for r in failed) or "no refresh target was selected"
+        raise RuntimeError(f"Bootstrap refresh for {monitor.model_key} failed: {reasons}")
     print(f"  ✓ {result.drift_rows} drift rows · {result.performance_rows} performance rows · {result.incident_rows} incidents")
 
 # COMMAND ----------
@@ -264,9 +276,9 @@ print("Fleet overview · Drift Analysis · Performance · Data Quality · Incide
 
 # COMMAND ----------
 
+import xgboost as xgb
 from mlflow import MlflowClient
 from sklearn.metrics import f1_score, precision_score, recall_score
-import xgboost as xgb
 
 mlflow.set_experiment(EXPERIMENT_PATH)
 client = MlflowClient()
@@ -304,8 +316,8 @@ with mlflow.start_run(run_name="xgboost_v2_retrained") as retrain_run:
     mlflow.sklearn.log_model(model_v2, artifact_path="model", input_example=X_test.head(5))
 
     # Lens panels for v2 so the warehouse app can diff v1 vs v2 visually
-    from mlflow_lens.classifier import classification_report, confusion_matrix, roc_auc
-    from mlflow_lens.model_selection import feature_importances
+    from model_landscape.lens.classifier import classification_report, confusion_matrix, roc_auc
+    from model_landscape.lens.model_selection import feature_importances
     roc_auc(model_v2, X_test, y_test, log=True)
     confusion_matrix(model_v2, X_test, y_test, labels=[0, 1], log=True)
     classification_report(model_v2, X_test, y_test, log=True)

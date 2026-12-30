@@ -67,9 +67,13 @@ FRAUD_CLIP_RANGES: dict[str, tuple[float, float]] = {
     "account_age_days": (1.0, 3000.0),
 }
 
-# Class-prior logit offset for training ground-truth labels.
-# sigmoid(-2.5) ≈ 0.076 → ~5% positive rate, realistic fraud class imbalance.
-FRAUD_CLASS_PRIOR_LOGIT: float = -2.5
+# Training ground truth uses a sharper version of the latent signal so the
+# tutorial's candidates are learnable: with the raw weights the signal spans
+# only ~0.6 logits (best AUC ~0.65) and every candidate fails notebook 01's
+# F1 >= 0.50 gate. Scale 8 gives AUC ~0.97 and F1 ~0.57-0.62 at the default
+# threshold. The class prior then puts the fraud rate near 8%.
+FRAUD_TRAINING_SIGNAL_SCALE: float = 8.0
+FRAUD_CLASS_PRIOR_LOGIT: float = -7.0
 
 
 # ---------------------------------------------------------------------------
@@ -240,13 +244,14 @@ def generate_fraud_training_set(
     region = rng.choice(list(region_w), size=n, p=np.array(list(region_w.values())))
 
     # Latent fraud signal — same formula as inference, with a class-prior
-    # offset so ground-truth fraud rate is realistic (~5%). The inference
+    # offset so ground-truth fraud rate is realistic (~8%), and a sharper
+    # scale (FRAUD_TRAINING_SIGNAL_SCALE) so the fraud pattern is learnable. The inference
     # generator's `prediction` column doesn't use this offset because it
     # represents what a (separately trained) model predicts, not ground truth.
     signal = np.full(n, FRAUD_CLASS_PRIOR_LOGIT)
     for feat, weight in FRAUD_SIGNAL_WEIGHTS.items():
         mu, sigma = FRAUD_BASELINE[feat]
-        signal += weight * (features[feat] - mu) / max(sigma, 1e-6)
+        signal += FRAUD_TRAINING_SIGNAL_SCALE * weight * (features[feat] - mu) / max(sigma, 1e-6)
     signal += rng.normal(0, 0.3, size=n)
     fraud_prob = 1.0 / (1.0 + np.exp(-signal))
     is_fraud = (rng.random(n) < fraud_prob).astype(int)

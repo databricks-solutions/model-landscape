@@ -12,6 +12,10 @@ resources:
           default: model_landscape_tutorial
         - name: sql_warehouse_id
           default: ${var.sql_warehouse_id}
+        - name: control_plane_catalog
+          default: ${var.control_plane_catalog}
+        - name: control_plane_schema
+          default: ${var.control_plane_schema}
       tasks:
         - task_key: 01_train_and_ship
           notebook_task:
@@ -31,34 +35,27 @@ resources:
               catalog: "{{job.parameters.catalog}}"
               schema: "{{job.parameters.schema}}"
               sql_warehouse_id: "{{job.parameters.sql_warehouse_id}}"
+              control_plane_catalog: "{{job.parameters.control_plane_catalog}}"
+              control_plane_schema: "{{job.parameters.control_plane_schema}}"
             source: WORKSPACE
           environment_key: monitor_runtime
 
+      # Wheel dependencies come from pyproject.toml: notebook 01 needs only the
+      # core Lens SDK; notebook 02 also drives the refresh engine, so it adds
+      # the [app] extra. List only what the notebooks import beyond the wheel
+      # (full mlflow for model flavors, xgboost for the tutorial model).
       environments:
         - environment_key: tutorial_runtime
           spec:
-            client: "1"
+            environment_version: "4"
             dependencies:
-              - ../dist/*.whl
-              - mlflow>=2.10
+              - ../dist/model_landscape-*.whl
+              - mlflow>=2.20
               - xgboost>=2.0
-              - scikit-learn>=1.5
-              - numpy>=1.26
-              - pandas>=2.2
-              - plotly>=5.24,<7.0
         - environment_key: monitor_runtime
           spec:
-            client: "1"
+            environment_version: "4"
             dependencies:
-              - ../dist/*.whl
-              - dash>=3.0,<4.0
-              - dash-bootstrap-components>=2.0,<3.0
-              - databricks-sdk>=0.81,<1.0
-              - databricks-sql-connector>=3.0,<4.0
-              - mlflow>=2.10
-              - numpy>=1.26,<3.0
-              - pandas>=2.2,<3.0
-              - plotly>=5.24,<7.0
-              - psycopg[binary]>=3.2,<4.0
-              - scikit-learn>=1.5,<2.0
+              - ../dist/model_landscape-*.whl[app]
+              - mlflow>=2.20
               - xgboost>=2.0

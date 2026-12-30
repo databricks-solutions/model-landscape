@@ -4,11 +4,47 @@ All notable changes to **Model Landscape** are tracked here. The format
 is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Versions apply to the whole product. The mlflow-lens SDK wheel ships
-under the same version as a tagged GitHub Release
-(`mlflow-lens-vX.Y.Z`).
+Versions apply to the whole product: one `model-landscape` package that
+contains the app and the Lens SDK, released as a tagged GitHub Release
+(`vX.Y.Z`). Releases up to 0.2.0 shipped the SDK as a separate `mlflow-lens`
+wheel tagged `mlflow-lens-vX.Y.Z`.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-30
+
+### Consolidated into one package
+
+- **One distribution, `model-landscape` 0.3.0.** The `mlflow-lens` SDK is
+  merged into the `model-landscape` package as `model_landscape.lens`. The
+  separate `mlflow-lens/` package, its `pyproject.toml`, and the uv
+  workspace are gone; the version lives only in `model_landscape/_version.py`.
+- **Renamed imports.** `mlflow_lens.X` is now `model_landscape.lens.X`, for
+  example `from model_landscape.lens.classifier import roc_auc`. There is no
+  `mlflow_lens` compatibility module. The "MLflow" name now appears only
+  descriptively ("works with MLflow"); the UI calls the SDK "Lens".
+- **Light core plus extras.** `pip install model-landscape` installs only what
+  Lens needs (`mlflow-skinny`, `numpy`, `pandas`, `plotly`, `scikit-learn`).
+  Extras: `[app]` for the Databricks App, refresh job, and setup (`dash`,
+  `dash-bootstrap-components`, `databricks-sdk`,
+  `databricks-sql-connector[pyarrow]`, `psycopg[binary]`); `[spark]` for
+  `lens.export`; `[shap]` for SHAP importance; `[dev]` for tests and lint.
+  Importing `model_landscape.lens` never imports app-only dependencies.
+- **One drift engine.** The app and Lens share
+  `model_landscape/analytics/drift.py`; the second copy and its parity test
+  are removed.
+- **The bundle builds one wheel.** Jobs and the tutorial install
+  `model_landscape-*.whl`, with `[app]` where they drive the refresh engine.
+  The root `requirements.txt` is exported with `--extra app` and again matches
+  `uv.lock`.
+- **Artifacts and tags are unchanged.** Lens still writes `lens/summary.json`,
+  `lens/drift.json`, `lens/panels/<type>.json|.html`, and `lens.*` tags, so
+  runs logged by `mlflow-lens` 0.2.0 keep working with the app. The
+  `lens.version` tag now records the `model-landscape` version.
+- **`mlflow-lens` 0.2.0 is deprecated.** Its GitHub Release
+  (`mlflow-lens-v0.2.0`) stays available for existing pins but receives no
+  further updates. Migrate with
+  `pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"`
+  and replace `mlflow_lens` imports with
+  `model_landscape.lens`.
 
 ### Added
 
@@ -17,15 +53,51 @@ under the same version as a tagged GitHub Release
   `incident_actions` control-plane table, attributed to the signed-in app user,
   and scoped to the incident's current episode. A new "Open, unacknowledged"
   status filter and an unacknowledged count on the summary card.
+- **Incident alerts** through a Databricks SQL alert on a new
+  `unacknowledged_incidents` view. Setup creates or updates the alert when
+  `INCIDENT_ALERT_DESTINATION_IDS` or `INCIDENT_ALERT_EMAILS` is set; see
+  "Optional: incident alerts" in the deploy guide.
+
+- **Source reads as the signed-in user.** With Databricks Apps user
+  authorization (`user_api_scopes: [sql]`), the app reads source tables with
+  the viewer's own token, so Unity Catalog grants apply per user.
+  `REQUIRE_USER_AUTH=true` (the bundle default) refuses the service-principal
+  fallback. Caches of source-derived results are scoped per user, and access
+  errors show the missing grant.
 
 ### Fixed
 
+- Setup and the tutorial skip `CREATE CATALOG` when the catalog exists; a
+  metastore at its catalog quota rejected even `CREATE CATALOG IF NOT EXISTS`.
+- The Active Model dropdown no longer renders blank, and the categorical
+  drift notice reflects the configured categorical columns.
+- Registered model names that would break the MLflow search filter are
+  rejected, and Lens rejects tag filters with quotes or backticks.
+- The tutorial's monitor configs set the label column and lineage so the
+  bootstrap refresh succeeds.
 - The `Incidents` page "Recovered" status filter now matches recovered
   lifecycle rows (previously it matched nothing).
 - Warehouse writes are no longer replayed after a failure, setup surfaces
   permission errors instead of treating them as missing objects, and refresh
   fails instead of publishing a generation without prior history when the
   generation lookup cannot be read.
+
+### Changed
+
+- Documentation is plain Markdown in the repository, rendered by GitHub:
+  the README is the entry point and `docs/README.md` indexes the guides.
+  Removed MkDocs, the GitHub Pages workflow, and `scripts/deploy_docs.sh`.
+  The panel gallery is now static PNGs (`scripts/build_gallery.py`) and the
+  SDK API reference is generated into `docs/api.md`
+  (`scripts/build_api_docs.py`).
+- Docs now present Model Landscape (the app) and Lens (the SDK) with
+  separate quickstarts. The app lists Lens artifacts on a discovered run but
+  does not render SDK panels.
+- `cost.log_cost_context` is documented as cluster-ID context tagging only.
+  Neither package computes cost or joins `system.billing.usage`.
+- Removed the unused `GENIE_SPACE_ID` app setting and `genie_space_id`
+  bundle variable.
+- Renamed `docs/model-lens-logo.svg` to `docs/model-landscape-logo.svg`.
 
 ## [0.2.0] — 2026-05-27
 
@@ -63,7 +135,7 @@ under the same version as a tagged GitHub Release
   mkdocstrings) + 13-panel interactive Plotly gallery + changelog.
 - **GitHub Pages workflow** (`.github/workflows/docs.yml`) — strict
   build on PRs that touch the docs or SDK source, deploy on push to
-  `main` or `mlflow-lens-v*` tag.
+  `dev`, `main`, or `mlflow-lens-v*` tag.
 - **mlflow-lens GitHub Release workflow**
   (`.github/workflows/mlflow-lens-release.yml`) — on tag push: build
   sdist + wheel, `twine check`, smoke-install in a clean venv, publish

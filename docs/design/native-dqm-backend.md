@@ -253,3 +253,8 @@ Each add-on is off by default, enabled per monitor, and reuses existing code:
   native tables are fast enough for the app.
 - **Open:** whether to monitor shared multi-model source tables once, with
   `model_id_column` slices, or once per monitor.
+
+## Decisions
+
+The open questions above, with options and recommendations, are written up in
+[Decisions: native Data Quality Monitoring backend](native-dqm-decisions.md).

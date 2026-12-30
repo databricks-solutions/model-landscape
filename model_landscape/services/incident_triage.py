@@ -59,7 +59,11 @@ def _date_text(value: Any) -> str:
 
 
 def incident_key(row: dict[str, Any]) -> IncidentKey:
-    return (_text(row.get("model_key")), _text(row.get("feature_name")), _text(row.get("metric_name")))
+    return (
+        _text(row.get("model_key")),
+        _text(row.get("feature_name")),
+        _text(row.get("metric_name")),
+    )
 
 
 def validate_action(action: str, *, assignee: str = "", note: str = "") -> None:

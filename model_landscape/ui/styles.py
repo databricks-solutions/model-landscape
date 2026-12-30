@@ -131,36 +131,48 @@ INDEX_STRING = """<!DOCTYPE html>
         min-height: 100vh;
         background-color: #1a1a2e;
     }
-    .Select-control { background-color: #1e2d42 !important; border-color: #2a2a4a !important; }
-    .Select-value-label, .Select-placeholder { color: #ccc !important; }
-    .Select-menu-outer { background-color: #1e2d42 !important; border-color: #2a2a4a !important; }
-    .VirtualizedSelectOption { background-color: #1e2d42 !important; color: #ccc !important; }
-    .VirtualizedSelectFocusedOption { background-color: #0f3460 !important; color: #fff !important; }
-    .Select-input > input { color: #ccc !important; }
-    .Select-arrow { border-color: #b4bdd0 transparent transparent !important; }
-    .Select.is-open > .Select-control .Select-arrow { border-color: transparent transparent #b4bdd0 !important; }
-    .Select-clear { color: #b4bdd0 !important; }
-    .dash-dropdown .Select-menu-outer { z-index: 1000 !important; }
-    .dash-dropdown .Select-control,
-    .dash-dropdown .Select-multi-value-wrapper,
-    .dash-dropdown .Select-input input { color: #ccc !important; }
-    .model-landscape-sidebar-dropdown .Select-control,
-    .model-landscape-sidebar-dropdown .Select-value,
-    .model-landscape-sidebar-dropdown .Select-value-label,
-    .model-landscape-sidebar-dropdown .Select-placeholder {
+    /*
+     * Dash 4 dcc components (Dropdown, DatePicker, ...) read their colours from
+     * --Dash-* custom properties whose defaults in dcc.css are a light palette
+     * (white fill, dark text). The trigger button uses that white fill but sets
+     * `color: inherit`, so under DARKLY the selected value inherits light text and
+     * renders white-on-white while the clear "x" and caret stay visible.
+     * Re-point the variables at the dark palette. They are set on `body` rather
+     * than `:root` so they win over dcc.css, which is injected later at runtime.
+     */
+    body {
+        --Dash-Stroke-Strong: #3a4a6a;
+        --Dash-Stroke-Weak: #2a2a4a;
+        --Dash-Fill-Interactive-Strong: #3498db;
+        --Dash-Fill-Interactive-Weak: rgba(255, 255, 255, 0.06);
+        --Dash-Fill-Inverse-Strong: #1e2d42;
+        --Dash-Text-Primary: #eee;
+        --Dash-Text-Strong: #eee;
+        --Dash-Text-Weak: #b4bdd0;
+        --Dash-Text-Disabled: #9aa4ba;
+        --Dash-Fill-Primary-Hover: rgba(255, 255, 255, 0.06);
+        --Dash-Fill-Primary-Active: rgba(255, 255, 255, 0.12);
+        --Dash-Fill-Disabled: rgba(255, 255, 255, 0.12);
+        --Dash-Shading-Strong: rgba(0, 0, 0, 0.55);
+        --Dash-Shading-Weak: rgba(0, 0, 0, 0.35);
+    }
+    body .dash-dropdown,
+    body .dash-dropdown-content {
+        background: var(--Dash-Fill-Inverse-Strong);
+        color: var(--Dash-Text-Primary);
+    }
+    body .dash-dropdown-value { color: var(--Dash-Text-Primary); }
+    body .dash-dropdown-placeholder { color: var(--Dash-Text-Disabled); }
+    body .dash-dropdown-content { z-index: 1050; }
+    .model-landscape-sidebar-dropdown,
+    .model-landscape-sidebar-dropdown .dash-dropdown-value {
         max-width: 100%;
     }
-    .model-landscape-sidebar-dropdown .Select-value-label,
-    .model-landscape-sidebar-dropdown .Select-placeholder,
-    .model-landscape-sidebar-dropdown .VirtualizedSelectOption,
-    .model-landscape-sidebar-dropdown .VirtualizedSelectFocusedOption {
+    .model-landscape-sidebar-dropdown .dash-dropdown-value {
         display: block;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-    }
-    .model-landscape-sidebar-dropdown .Select-menu-outer {
-        max-width: 100%;
     }
     .DateInput_input { background-color: #1e2d42 !important; color: #ccc !important;
                        border-color: #2a2a4a !important; font-size: 0.85rem !important; }
