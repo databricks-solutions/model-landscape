@@ -29,7 +29,7 @@ It does not render Lens panels.
 
 > Lens was previously published as the separate `mlflow-lens` package
 > (`mlflow_lens`, 0.2.0). That package is deprecated; see the
-> [changelog](docs/changelog.md#030--unreleased) for the migration.
+> [changelog](docs/changelog.md#030--2026-12-30) for the migration.
 
 ## Choose your path
 
@@ -76,10 +76,10 @@ Full first-time setup: [Get started](docs/getting_started.md).
 ## SDK quickstart
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
 ```
 
-A 0.3.0 release wheel follows; until then, install from the `dev` branch.
+Releases and checksums are on the [releases page](https://github.com/databricks-solutions/model-landscape/releases).
 
 ```python
 import mlflow

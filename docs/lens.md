@@ -9,7 +9,7 @@ to any MLflow tracking run.
 > Lens was previously published as the separate `mlflow-lens` package
 > (`import mlflow_lens`). That package is deprecated; replace `mlflow_lens.X`
 > imports with `model_landscape.lens.X`. See the
-> [changelog](changelog.md#030--unreleased) for details.
+> [changelog](changelog.md#030--2026-12-30) for details.
 
 ## Designed for Serverless env v5 (ML)
 
@@ -45,18 +45,18 @@ for SDK requirements and the separate app refresh environment versions.
 
 ## Install
 
-No 0.3.0 release wheel is published yet; a release wheel follows (see
-[releasing](releasing.md)). Until then, install from the `dev` branch:
+Install the release wheel from
+[GitHub Releases](https://github.com/databricks-solutions/model-landscape/releases):
 
 ```bash
-pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
 ```
 
 On a Databricks runtime that already provides the dependencies (Serverless
 env v5, DBR ML), add `--no-deps` so pip never touches the runtime's packages:
 
 ```bash
-pip install --no-deps "git+https://github.com/databricks-solutions/model-landscape.git@dev"
+pip install --no-deps "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
 ```
 
 On Serverless env v5, reference it from your job's environment spec. Use a
@@ -68,7 +68,7 @@ environments:
     spec:
       base_environment: workspace-base-environments/databricks_ml_v5
       dependencies:
-        - "git+https://github.com/databricks-solutions/model-landscape.git@dev"
+        - "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
 ```
 
 Extras:
@@ -82,7 +82,7 @@ Extras:
 | `[dev]` | all of the above plus `pytest`, `ruff`, `xgboost`, `lightgbm` | Local development |
 
 ```bash
-pip install "model-landscape[spark] @ git+https://github.com/databricks-solutions/model-landscape.git@dev"
+pip install "model-landscape[spark] @ https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
 ```
 
 ## Usage
