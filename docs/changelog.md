@@ -26,7 +26,9 @@ wheel tagged `mlflow-lens-vX.Y.Z`.
   Databricks Apps.
 - **Dependency refresh.** Minor and patch updates from Dependabot, including
   `mlflow-skinny` 3.19.0, `databricks-sdk` 0.180.0, `plotly` 7.3.0, and
-  OpenTelemetry 1.46.2.
+  OpenTelemetry 1.46.2, plus `fastapi` 0.168.5, `starlette` 1.11.2,
+  `uvicorn` 0.58.0, `scikit-learn` 1.10.0 (Python 3.12+), `pyspark` 4.3.0, and
+  `xgboost` 3.5.0. Major upgrades (pandas 3, cachetools 8) are held back.
 
 ## [0.3.0] — 2026-12-30
 
