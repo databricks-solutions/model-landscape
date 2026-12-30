@@ -9,7 +9,7 @@ contains the app and the Lens SDK, released as a tagged GitHub Release
 (`vX.Y.Z`). Releases up to 0.2.0 shipped the SDK as a separate `mlflow-lens`
 wheel tagged `mlflow-lens-vX.Y.Z`.
 
-## [0.3.0] — Unreleased
+## [0.3.0] — 2026-12-30
 
 ### Consolidated into one package
 
@@ -42,8 +42,8 @@ wheel tagged `mlflow-lens-vX.Y.Z`.
 - **`mlflow-lens` 0.2.0 is deprecated.** Its GitHub Release
   (`mlflow-lens-v0.2.0`) stays available for existing pins but receives no
   further updates. Migrate with
-  `pip install "git+https://github.com/databricks-solutions/model-landscape.git@dev"`
-  (a 0.3.0 release wheel follows) and replace `mlflow_lens` imports with
+  `pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"`
+  and replace `mlflow_lens` imports with
   `model_landscape.lens`.
 
 ### Added
@@ -58,8 +58,23 @@ wheel tagged `mlflow-lens-vX.Y.Z`.
   `INCIDENT_ALERT_DESTINATION_IDS` or `INCIDENT_ALERT_EMAILS` is set; see
   "Optional: incident alerts" in the deploy guide.
 
+- **Source reads as the signed-in user.** With Databricks Apps user
+  authorization (`user_api_scopes: [sql]`), the app reads source tables with
+  the viewer's own token, so Unity Catalog grants apply per user.
+  `REQUIRE_USER_AUTH=true` (the bundle default) refuses the service-principal
+  fallback. Caches of source-derived results are scoped per user, and access
+  errors show the missing grant.
+
 ### Fixed
 
+- Setup and the tutorial skip `CREATE CATALOG` when the catalog exists; a
+  metastore at its catalog quota rejected even `CREATE CATALOG IF NOT EXISTS`.
+- The Active Model dropdown no longer renders blank, and the categorical
+  drift notice reflects the configured categorical columns.
+- Registered model names that would break the MLflow search filter are
+  rejected, and Lens rejects tag filters with quotes or backticks.
+- The tutorial's monitor configs set the label column and lineage so the
+  bootstrap refresh succeeds.
 - The `Incidents` page "Recovered" status filter now matches recovered
   lifecycle rows (previously it matched nothing).
 - Warehouse writes are no longer replayed after a failure, setup surfaces
