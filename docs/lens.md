@@ -49,14 +49,14 @@ Install the release wheel from
 [GitHub Releases](https://github.com/databricks-solutions/model-landscape/releases):
 
 ```bash
-pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"
 ```
 
 On a Databricks runtime that already provides the dependencies (Serverless
 env v5, DBR ML), add `--no-deps` so pip never touches the runtime's packages:
 
 ```bash
-pip install --no-deps "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
+pip install --no-deps "https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"
 ```
 
 On Serverless env v5, reference it from your job's environment spec. Use a
@@ -68,7 +68,7 @@ environments:
     spec:
       base_environment: workspace-base-environments/databricks_ml_v5
       dependencies:
-        - "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
+        - "https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"
 ```
 
 Extras:
@@ -82,7 +82,7 @@ Extras:
 | `[dev]` | all of the above plus `pytest`, `ruff`, `xgboost` | Local development |
 
 ```bash
-pip install "model-landscape[spark] @ https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
+pip install "model-landscape[spark] @ https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"
 ```
 
 ## Usage
