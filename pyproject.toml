@@ -57,9 +57,9 @@ dev = [
   "pytest>=8.3,<10.0",
   "ruff>=0.6,<1.0",
   # Non-sklearn ML frameworks supported by Lens panels; covers the Booster
-  # tests in tests/lens/test_boosters.py.
+  # tests in tests/lens/test_boosters.py. LightGBM is left out until
+  # GHSA-fhjh-xqqj-cjf5 has a fix (see tests/lens/test_boosters_lightgbm.py).
   "xgboost>=2.0,<4.0",
-  "lightgbm>=4.0,<5.0",
 ]
 
 [project.urls]

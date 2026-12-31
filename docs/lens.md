@@ -79,7 +79,7 @@ Extras:
 | `[spark]` | `pyspark` | `model_landscape.lens.export.to_delta` |
 | `[shap]` | `shap` | `model_landscape.lens.feature_importance.shap_importance` |
 | `[app]` | `dash`, `dash-bootstrap-components`, `databricks-sdk`, `databricks-sql-connector[pyarrow]`, `psycopg[binary]` | The Databricks App, refresh job, and setup; not needed for Lens |
-| `[dev]` | all of the above plus `pytest`, `ruff`, `xgboost`, `lightgbm` | Local development |
+| `[dev]` | all of the above plus `pytest`, `ruff`, `xgboost` | Local development |
 
 ```bash
 pip install "model-landscape[spark] @ https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
