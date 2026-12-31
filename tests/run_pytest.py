@@ -58,7 +58,6 @@ subprocess.check_call(
         f"{local_root}[app,shap]",
         "pytest>=8.3,<10.0",
         "xgboost>=2.0,<4.0",
-        "lightgbm>=4.0,<5.0",
     ]
 )
 
