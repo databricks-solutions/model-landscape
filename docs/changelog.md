@@ -17,6 +17,14 @@ wheel tagged `mlflow-lens-vX.Y.Z`.
   in `libarrow`; 24.0.0 and 25.0.1 ship a decoder with an out-of-bounds write
   on crafted Brotli streams (Parquet/IPC with Brotli compression). The lock
   now resolves pyarrow 27.0.0 for every supported Python.
+- **LightGBM CVE-2026-92786 (GHSA-fhjh-xqqj-cjf5).** LightGBM through 4.7.0
+  can write out of bounds during SHAP prediction on a crafted text model, and
+  no patched release exists. LightGBM is no longer in the `[dev]` extra or the
+  Databricks test job; it was never a runtime dependency. Lens still accepts
+  LightGBM models, and `tests/lens/test_boosters_lightgbm.py` runs when
+  LightGBM is installed. Callers of `shap_importance` on a LightGBM model use
+  their own LightGBM install, so load only trusted model files until a fix
+  ships.
 
 ### Changed
 
@@ -26,7 +34,9 @@ wheel tagged `mlflow-lens-vX.Y.Z`.
   Databricks Apps.
 - **Dependency refresh.** Minor and patch updates from Dependabot, including
   `mlflow-skinny` 3.19.0, `databricks-sdk` 0.180.0, `plotly` 7.3.0, and
-  OpenTelemetry 1.46.2.
+  OpenTelemetry 1.46.2, plus `fastapi` 0.168.5, `starlette` 1.11.2,
+  `uvicorn` 0.58.0, `scikit-learn` 1.10.0 (Python 3.12+), `pyspark` 4.3.0, and
+  `xgboost` 3.5.0. Major upgrades (pandas 3, cachetools 8) are held back.
 
 ## [0.3.0] — 2026-12-30
 

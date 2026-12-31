@@ -76,7 +76,7 @@ Full first-time setup: [Get started](docs/getting_started.md).
 ## SDK quickstart
 
 ```bash
-pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"
 ```
 
 Releases and checksums are on the [releases page](https://github.com/databricks-solutions/model-landscape/releases).

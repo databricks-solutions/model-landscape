@@ -99,18 +99,18 @@ Lens ships in the `model-landscape` package, and a plain install (no extras)
 pulls in only what Lens needs. Install the release wheel:
 
 ```bash
-pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
+pip install "https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"
 ```
 
 For Databricks Serverless v5+ or DBR ML, use `--no-deps` so pip does not
 downgrade the runtime-provided MLflow, NumPy, pandas, Plotly, or scikit-learn:
 
 ```bash
-pip install --no-deps "https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"
+pip install --no-deps "https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"
 ```
 
 The app's own dependencies are in the `[app]` extra
-(`"model-landscape[app] @ https://github.com/databricks-solutions/model-landscape/releases/download/v0.3.0/model_landscape-0.3.0-py3-none-any.whl"`);
+(`"model-landscape[app] @ https://github.com/databricks-solutions/model-landscape/releases/download/v0.4.0/model_landscape-0.4.0-py3-none-any.whl"`);
 the SDK does not need them. See the [Lens SDK guide](lens.md#install) for every
 extra. The earlier standalone `mlflow-lens` 0.2.0 package is deprecated.
 
